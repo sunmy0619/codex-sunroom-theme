@@ -1,11 +1,11 @@
 {
-  "version": "0.1.2",
+  "version": "0.1.3-rc.2",
   "files": {
     "sunroom.ico": "bd8c420a37d2776c8c520c661f286d960e4835026957030f4db111666c2e3f8d",
     "start.py": "e1a4f143c7de0e9a042daf6731ec50dfef4d5cbfd0cb7c2551b46f52e44e0199",
-    "launch.py": "4d597280937a8e03d075c420209507bf6381307e13e723f5edd323e455438b31",
-    "engine.py": "b743a36fa91474b50d020f7db24b7a31df50afed4b9464a3148dc5a43f92e31b",
-    "transport.py": "2fea90f60234867bbe2018aac138516c314a81a28527d9abbda1dbeafcbb5cee",
+    "launch.py": "417fbd7f7d655f1758aea6a92b3d1200c7a30747e4014d0a3097e340d2bb7f47",
+    "engine.py": "374470fa71cdf964183730aabc2d1b4bea3a081ec393fc7f5658f2536a67753b",
+    "transport.py": "371cff05c43e0ede9de9d12d8cd78ef7db65d3b35c3aabb0b7f124ca2509a4e7",
     "fontprefs.py": "7cb781453f6397cb380dc58d38a393cb99c2c9107e20bb410fa3efb56175bcdb",
     "chatrelay.py": "04a2d3e2f2a0d46bdb49b88d39d05438ea602eee4dd4c7a24415664cb1e633a0",
     "chatmute.py": "0885324de41396e5c24f065b469aa26ba6c952ca3392b1f229dd9a5b8e20e651",

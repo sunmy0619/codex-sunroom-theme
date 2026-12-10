@@ -74,6 +74,9 @@ def accepted(url):
 class Rooms:
  def __init__(self,p):
   self.p=p;self.seen={};self.code=payload(private_output=True);self.outputs={}
+  self.startup_pages=[]
+  self.refresh_pages_at=0
+  self.saw_theme_page=False
   self.values,self.warning=fontprefs.read()
   self.revision=1
   self.whisper_revision=1
@@ -194,8 +197,20 @@ class Rooms:
   self.revision+=1
   return True
  def tick(self,target_infos=None):
-  if target_infos is None:target_infos=self.p.call('Target.getTargets')['targetInfos']
-  targets={i['targetId']:i for i in target_infos if i['type']=='page' and accepted(i['url'])}
+  # During startup keep checking the verified frame while its document becomes ready.
+  # Refresh promptly if its session is lost, and periodically if another window replaces it.
+  starting=self.p.reply_deadline is not None
+  if (target_infos is None and starting and self.startup_pages and time.monotonic()<self.refresh_pages_at
+      and all(page['targetId'] in self.seen for page in self.startup_pages)):
+   pages=self.startup_pages
+  else:
+   if target_infos is None:target_infos=self.p.call('Target.getTargets')['targetInfos']
+   pages=[i for i in target_infos if i['type']=='page' and accepted(i['url'])]
+   if starting:
+    self.startup_pages=pages
+    self.saw_theme_page |= bool(pages)
+    self.refresh_pages_at=time.monotonic()+3
+  targets={i['targetId']:i for i in pages}
   for key in list(self.seen):
    if key not in targets:self.seen.pop(key)
   for key in list(self.outputs):

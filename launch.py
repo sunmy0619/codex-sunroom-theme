@@ -1,7 +1,9 @@
 """User-launched, per-process theme. No TCP listener, persistent debugger or copy of Codex."""
 import queue,ctypes,os,sys,subprocess,time,json,winreg,datetime
+from ctypes import wintypes
 from pathlib import Path
 from engine import Rooms, Pipes, here
+from transport import WindowListTimeout
 K=ctypes.WinDLL('kernel32',use_last_error=True)
 K.CreateMutexW.restype=K.OpenEventW.restype=ctypes.c_void_p
 K.CloseHandle.argtypes=K.SetEvent.argtypes=[ctypes.c_void_p]
@@ -38,6 +40,43 @@ def suspend():
  finally:K.CloseHandle(h)
 STARTUP_REPLY_SECONDS=30
 PROBE_READY_SECONDS=60
+LAUNCH_READY_SECONDS=90
+WINDOW_APPEAR_SECONDS=180
+
+def visible_process_window(pid):
+ """Observe visible top-level windows owned by this PID, without reading their titles."""
+ user=ctypes.WinDLL('user32',use_last_error=True)
+ callback_type=ctypes.WINFUNCTYPE(wintypes.BOOL,wintypes.HWND,wintypes.LPARAM)
+ user.EnumWindows.argtypes=[callback_type,wintypes.LPARAM]
+ user.GetWindowThreadProcessId.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.DWORD)]
+ user.IsWindowVisible.argtypes=[wintypes.HWND]
+ found=False
+ @callback_type
+ def inspect(hwnd,unused):
+  nonlocal found
+  owner=wintypes.DWORD()
+  user.GetWindowThreadProcessId(hwnd,ctypes.byref(owner))
+  if owner.value==pid and user.IsWindowVisible(hwnd):
+   found=True
+   return False
+  return True
+ completed=user.EnumWindows(inspect,0)
+ if found:return True
+ if completed:return False
+ return None
+
+def wait_for_desktop_window(proc,until):
+ log(f'等待本次 Codex 进程显示窗口 pid={proc.pid}')
+ while True:
+  code=proc.poll()
+  if code is not None:
+   raise StartupError(f'等待窗口期间 Codex 启动进程已退出，退出码 {code}')
+  visible=visible_process_window(proc.pid)
+  if visible is not False:return visible
+  remaining=until-time.monotonic()
+  if remaining<=0:
+   raise StartupError(f'启动后 {WINDOW_APPEAR_SECONDS} 秒内，仍未观察到本次 Codex 进程的可见窗口')
+  time.sleep(min(.5,remaining))
 
 class StartupError(Exception):
  pass
@@ -57,13 +96,16 @@ def initial_targets(p):
 
 def theme(exe,probe=False):
  p=Pipes(exe,isolated=probe)
+ started=time.monotonic()
+ launch_time=datetime.datetime.now().isoformat(timespec='seconds')
  stopped=False
  renderer=None
  try:
   last='';loaded=False;reason='closed';results=[]
   first_targets=initial_targets(p)
+  waiting_for_window=not probe and visible_process_window(p.proc.pid) is False
   p.reply_timeout=STARTUP_REPLY_SECONDS
-  if probe:p.reply_deadline=time.monotonic()+PROBE_READY_SECONDS
+  p.reply_deadline=time.monotonic()+(PROBE_READY_SECONDS if probe else LAUNCH_READY_SECONDS)
   renderer=Rooms(p)
   if not probe:renderer.start_chats()
   while p.proc.poll() is None:
@@ -73,7 +115,9 @@ def theme(exe,probe=False):
     active=any(isinstance(r,dict) and r.get('active') and r.get('painted') for r in results)
     ready=any(isinstance(r,dict) and r.get('css') for r in results)
     loaded |= ready or active
-    if loaded:p.reply_timeout=p.DEFAULT_REPLY_SECONDS
+    if loaded:
+     p.reply_timeout=p.DEFAULT_REPLY_SECONDS
+     if not probe:p.reply_deadline=None
     if ready and not probe and not stopped:stopped=suspend()
     state='active' if active else 'theme-ready' if ready else 'away' if loaded else 'waiting'
     if active:
@@ -86,11 +130,22 @@ def theme(exe,probe=False):
     if state!=last:log(('test ' if probe else '')+state);last=state
     if ready and probe:
      print('blank profile theme ready',results,'port file:',(p.profile/'DevToolsActivePort').exists(),flush=True);return
+    if not loaded and time.monotonic()>=p.reply_deadline and not renderer.saw_theme_page:
+     raise WindowListTimeout('尚未发现可加载主题的页面')
    except (ValueError,RuntimeError,KeyError):
     renderer.seen.clear()
    except (BrokenPipeError,EOFError,OSError,queue.Empty) as err:
+    if waiting_for_window and not loaded and isinstance(err,WindowListTimeout):
+     waiting_for_window=False
+     try:visible=wait_for_desktop_window(p.proc,started+WINDOW_APPEAR_SECONDS)
+     except StartupError as window_err:
+      raise StartupError(f'{err}。{window_err}') from None
+     if visible:
+      p.reply_deadline=time.monotonic()+LAUNCH_READY_SECONDS
+      continue
     if isinstance(err,queue.Empty) and (probe or not loaded):
-     raise StartupError(f'已收到窗口列表，主题初始化超时：{err}') from None
+     progress='已识别到可加载主题的页面' if renderer.saw_theme_page else '此前的窗口列表里尚无可加载主题的页面'
+     raise StartupError(f'{progress}。主题初始化超时：{err}') from None
     if probe:
      break
     reason='closed pipe' if loaded else 'closed before ready'
@@ -98,8 +153,9 @@ def theme(exe,probe=False):
      time.sleep(.7)
      continue
     break
-   if probe and time.monotonic()>=p.reply_deadline:
-    raise StartupError('已收到窗口列表，但在后续等待期间主题未就绪')
+   if p.reply_deadline is not None and time.monotonic()>=p.reply_deadline:
+    detail='已识别到可加载主题的页面，但主题未就绪' if renderer.saw_theme_page else '尚未发现可加载主题的页面'
+    raise StartupError('已收到窗口列表，启动等待结束：'+detail)
    editing=any(isinstance(r,dict) and r.get('editing') for r in results)
    time.sleep(.25 if editing or renderer.chat_relay and renderer.values['whisperMode']!='off' else .7 if probe or last=='waiting' else 1.2)
   if not loaded:
@@ -107,6 +163,14 @@ def theme(exe,probe=False):
    detail='通信管道已关闭' if code is None else f'启动进程退出码 {code}'
    raise StartupError('已收到窗口列表，但主题就绪前连接结束：'+detail)
   if probe:raise RuntimeError('Unexpected exit')
+ except StartupError as err:
+  if probe:raise
+  code=p.proc.poll()
+  if code is None:
+   visible=visible_process_window(p.proc.pid)
+   state={True:'此进程有可见窗口',False:'未观察到此进程的可见窗口',None:'窗口状态未知'}[visible]
+  else:state=f'进程已退出，退出码 {code}'
+  raise StartupError(f'{err}。本次启动 {launch_time}，PID {p.proc.pid}，{state}') from None
  finally:
   if renderer:renderer.close_chats()
   try:
