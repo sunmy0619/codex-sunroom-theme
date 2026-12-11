@@ -126,7 +126,8 @@ def theme(exe,probe=False):
      if slot not in ('sidebar','compact','appearance'):slot='none'
      known={'attach','copy','new-chat','search','send','settings','sidebar','stop','home','library','scheduled','filter','folder','folder-open','more','share','panel','like','listen','mic','voice','select','permissions','reasoning','dislike','space','plugins','branches','orbit','outline','back','forward','activity'}
      kinds=sorted(known.intersection(page.get('iconKinds',[])))
-     state+=f" settings={slot} composer={int(bool(page.get('composerStyled')))} editor={int(bool(page.get('editorReady')))} icons={','.join(kinds) or 'none'}"
+     state+=f" settings={slot} composer={int(bool(page.get('composerStyled')))} editor={int(bool(page.get('editorReady')))}"
+     if 'iconKinds' in page:state+=" icons="+(','.join(kinds) or 'none')
     if state!=last:log(('test ' if probe else '')+state);last=state
     if ready and probe:
      print('blank profile theme ready',results,'port file:',(p.profile/'DevToolsActivePort').exists(),flush=True);return

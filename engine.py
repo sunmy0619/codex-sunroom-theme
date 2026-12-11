@@ -107,7 +107,9 @@ class Rooms:
   same=all(previous.get(k)==view.get(k) for k in ('chat','turn','epoch','busy','visible'))
   view['since']=previous['since'] if same and 'since' in previous else time.monotonic()
   self.chat_views[key]=view
-  self._output(port,'function(...args){return this.policy(...args)}',[view['chat'],bool(muted),version])
+  policy_key=(port,view['chat'],bool(muted),version)
+  if previous.get('applied_policy')==policy_key or self._output(port,'function(...args){return this.policy(...args)}',[view['chat'],bool(muted),version]) is True:
+   view['applied_policy']=policy_key
   request=result.pop('muteRequest',None)
   if request is None:return
   if (not isinstance(request,dict) or not view['chat'] or request.get('chat')!=view['chat']
@@ -146,6 +148,7 @@ class Rooms:
    if record and (v['muted'] or record['version']!=v['version'] or
        not policy[1 if record['line']['phase']=='working' else 2]):
     self.latest.pop(chat,None);record=None
+   if not record and not v.get('hasRetained',True):continue
    self._output(port,'function(...args){return this.retain(...args)}',
                 [chat,v['epoch'],record['id'] if record else None,record['line'] if record else None])
  def evaluate(self,session,context,expr,*,stage=None):
@@ -228,7 +231,8 @@ class Rooms:
     continue
    ctx=self.p.call('Page.createIsolatedWorld',dict(frameId=frame['id'],worldName='Sunroom.Appearance.v2'),session)['executionContextId']
    if key in self.outputs and self.outputs[key][:2]!=(session,ctx):self.outputs.pop(key)
-   result=self.evaluate(session,ctx,"location.protocol==='app:'&&location.host==='-'&&document.head&&document.body ? globalThis.sunroom?.state()||'load' : 'pending'",stage='读取主题状态')
+   state_call='state()' if not self.chat_relay else 'state(false)'
+   result=self.evaluate(session,ctx,f"location.protocol==='app:'&&location.host==='-'&&document.head&&document.body ? globalThis.sunroom?.{state_call}||'load' : 'pending'",stage='读取主题状态')
    if result=='load':
     loaded=self.p.call('Runtime.evaluate',dict(contextId=ctx,expression=self.code,awaitPromise=True),session,stage='加载主题')
     if 'exceptionDetails' in loaded:raise RuntimeError('Room initialization failed')

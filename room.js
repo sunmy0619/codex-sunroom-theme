@@ -144,7 +144,7 @@
  }
  function positionMini(){
   miniFrame=0;
-  if(!miniOn||!valid||!compose?.isConnected||document.hidden||document.querySelector('dialog[open],[aria-modal=true]')||fonts.state().editing){mini.remove();return}
+  if(!miniOn||!valid||!compose?.isConnected||document.hidden||document.querySelector('dialog[open],[aria-modal=true]')||fonts.isEditing()){mini.remove();return}
   const rect=compose.getBoundingClientRect(),width=rect.width<400?42:52;
   if(rect.width<100||rect.top<42||rect.top>innerHeight||rect.right<=0||rect.left>=innerWidth){mini.remove();return}
   if(!mini.isConnected)document.body.append(mini);
@@ -428,7 +428,7 @@
  }
  function resume(e){
   // Focus can move inside the settings iframe without leaving this window.
-  if(e.type==='blur'&&document.hasFocus()&&fonts.state().editing)return;
+  if(e.type==='blur'&&document.hasFocus()&&fonts.isEditing())return;
   if(e.type==='focus'&&focused&&document.hasFocus())return;
   focused=e.type==='focus'||(e.type!=='blur'&&document.hasFocus());
   if(document.hidden){
@@ -474,8 +474,8 @@
  let timer=setInterval(()=>{if(!document.hidden){fonts.sync();sync()}},650);sync();fonts.sync();wakeDraw();
  const reset=()=>{clearState();dirty=true;sync()};motion.addEventListener('change',reset);contrast.addEventListener('change',reset);
  let closePrivateOutput;
- globalThis.sunroom={greet,...(options.sample||options.study?{armWhisper:whispers.arm,showWhisper:whispers.show,cancelWhisper:whispers.clear}:{}),state:()=>({canGreet:!greeted&&valid&&focused&&!document.hidden&&ready,
-  iconKinds:icons.kinds(),editorReady:valid,composerStyled:!!compose?.hasAttribute('data-sun-composer'),
+ globalThis.sunroom={greet,...(options.sample||options.study?{armWhisper:whispers.arm,showWhisper:whispers.show,cancelWhisper:whispers.clear}:{}),state:(diagnostics=true)=>({canGreet:!greeted&&valid&&focused&&!document.hidden&&ready,
+  ...(diagnostics?{iconKinds:icons.kinds()}:{}),editorReady:valid,composerStyled:!!compose?.hasAttribute('data-sun-composer'),
   ...(options.sample?{mode:view?.mode,alpha:view?.alpha,following:!!watching,interaction,followPointer}:{}),painted:!!clock,active:!!main,busy,composer:!!compose,css:!!style.sheet,characterMotion,characterReady:!!actor,environmentMotion,windStrength,environmentReady:!!wind,...fonts.state()}),
  fonts(...args){fonts.receive(...args);return this.state()},stop(){
   closePrivateOutput?.();whispers.clear();fonts.stop();icons.stop();actor=null;wind=null;
@@ -492,13 +492,23 @@
   // Rendered chat attributes can veto delivery. They cannot authorize a sender.
   let binding=null,closed=false,epoch=0,viewKey='',lastPage=null;
   const activePage='[data-app-shell-active-page=true]',activeRow='[data-app-action-sidebar-thread-active=true]';
+  function visibleMark(node){return !node.closest('[inert],[hidden],[aria-hidden=true]')&&node.getClientRects().length>0}
+  function lastVisibleMark(marks){
+   for(let i=marks.length-1;i>=0;i--)if(visibleMark(marks[i]))return marks[i];
+   return null;
+  }
+  function allVisibleFrom(marks,thread){
+   // Matching metadata needs no layout read. A conflicting visible turn
+   // must still veto delivery, including while two chats overlap.
+   for(const node of marks)if((node.dataset.responseUpdateHost!=='local'||node.dataset.responseUpdateThread!==thread)&&visibleMark(node))return false;
+   return true;
+  }
   function matches(b){
    const rows=document.querySelectorAll(activeRow),pages=document.querySelectorAll(activePage);
    if(rows.length!==1||pages.length!==1||!document.hasFocus()||document.hidden||!busy)return false;
-   const row=rows[0],page=pages[0],marks=[...page.querySelectorAll('[data-response-update-turn]')].filter(e=>
-    e.getClientRects().length&&!e.closest('[inert],[hidden],[aria-hidden=true]'));
-   if(!marks.length||marks.some(e=>e.dataset.responseUpdateHost!=='local'||e.dataset.responseUpdateThread!==b.thread))return false;
-   const last=marks.at(-1);
+   const row=rows[0],page=pages[0],marks=page.querySelectorAll('[data-response-update-turn]');
+   const last=lastVisibleMark(marks);
+   if(!last||!allVisibleFrom(marks,b.thread))return false;
    return row===b.row&&page===b.page&&row.dataset.appActionSidebarThreadHostId==='local'&&
     row.dataset.appActionSidebarThreadId==='local:'+b.thread&&last?.dataset.responseUpdateThread===b.thread&&
     last.dataset.responseUpdateHost==='local'&&last.dataset.responseUpdateTurn===b.turn
@@ -510,19 +520,18 @@
   function view(){
    const pages=document.querySelectorAll(activePage),rows=document.querySelectorAll(activeRow);
    const page=pages.length===1?pages[0]:null;
-   const marks=page?[...page.querySelectorAll('[data-response-update-turn]')].filter(e=>
-    e.getClientRects().length&&!e.closest('[inert],[hidden],[aria-hidden=true]')):[];
-   const mark=marks.at(-1)?.dataset;
+   const marks=page?page.querySelectorAll('[data-response-update-turn]'):[];
+   const last=lastVisibleMark(marks),mark=last?.dataset;
    const row=rows.length===1?rows[0].dataset:null;
    const fromRow=row?.appActionSidebarThreadHostId==='local'&&row.appActionSidebarThreadId?.startsWith('local:')?
     row.appActionSidebarThreadId.slice(6):'';
    const thread=page&&rows.length<=1&&(fromRow||(!rows.length&&mark?.responseUpdateHost==='local'&&mark.responseUpdateThread))||'';
-   const matching=thread&&mark?.responseUpdateHost==='local'&&marks.every(e=>e.dataset.responseUpdateThread===thread&&e.dataset.responseUpdateHost==='local');
+   const matching=thread&&mark?.responseUpdateHost==='local'&&allVisibleFrom(marks,thread);
    const turn=matching?mark.responseUpdateTurn:'';
    const key=JSON.stringify([thread,turn,document.hidden]);
    if(key!==viewKey||lastPage!==page){viewKey=key;lastPage=page;epoch++;if(sharedLine){sharedLine=null;whispers.clear()}}
-   return {chat:thread,turn,epoch,dismissed,visible:!!page&&!document.hidden,busy,final:!!(matching&&mark&&
-    marks.at(-1).matches('[data-final-response]'))}
+   return {chat:thread,turn,epoch,dismissed,hasRetained:!!sharedLine,visible:!!page&&!document.hidden,busy,final:!!(matching&&mark&&
+    last.matches('[data-final-response]'))}
   }
   let sharedLine=null,dismissed=null,lastDrawn=null;
   function redrawGuard(){view()}
