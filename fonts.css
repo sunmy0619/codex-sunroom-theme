@@ -168,6 +168,9 @@ dialog>iframe,dialog>#panel{height:min(548px,calc(100dvh - 28px))}
 .choices>div{display:grid;gap:10px}.choices>label{border-left:1px solid var(--rim);padding-left:16px}
 #panel .whisper-controls .panel-note{padding:0 4px;color:var(--muted);font-size:13px}
 .panel-note p{margin:3px 0}.panel-note small{font-size:12px}
+#connect-whisper{color:var(--accent);background:var(--select);font-weight:600}
+#connection p{margin:7px 0 0}
+#connection-status:not(:empty){display:block;margin-top:6px;color:var(--pen)}
 #panel footer{justify-content:flex-end;background:var(--card);border-color:var(--rim);padding:12px 24px}
 #panel #save{background:#4066a5;color:#fff;border-radius:12px}
 #panel #cancel{border-color:var(--rim);border-radius:12px}

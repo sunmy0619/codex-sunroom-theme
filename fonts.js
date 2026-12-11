@@ -1,4 +1,4 @@
-(function createFonts({families,originals={},defaults,css,mascot,sample,study,privateOutput,onWhisper,onIconStyle,onRoomStyle,previewScene}){
+(function createFonts({families,originals={},defaults,css,mascot,sample,study,privateOutput,onWhisper,onIconStyle,onRoomStyle,previewScene,testComposer}){
 
  const host=document.createElement('div'), sheet=document.createElement('style');
  host.setAttribute('data-sun-fonts','');
@@ -18,6 +18,9 @@
  <label class="activity">活跃程度<select id="whisper-mode"><option value="sometimes">安静</option><option value="natural">自然</option><option value="often">活泼</option></select></label></div>
  <div class="paper choices"><div><label><input type="checkbox" id="whisper-working">工作中插话</label>
  <label><input type="checkbox" id="whisper-closing">回答后说一句</label></div><label><input type="checkbox" id="whisper-muted">仅静音本次聊天</label></div>
+ <div class="paper" id="connection"><button type="button" id="connect-whisper">连接并测试</button>
+ <p>为当前项目配置悄悄话，接通后在本聊天发送一条测试消息。测试会使用一次模型对话。</p>
+ <span id="connection-status" role="status" aria-live="polite"></span></div>
  <div class="panel-note"><strong id="whisper-state" role="status"></strong><p>每个聊天保留最新一句，点气泡就能收起。</p><small>总开关适用于已有和新建聊天。每次传话可能增加用量和等待，工具详情可能保留原句。只用当前模型。</small></div>
  </div></section>
  <section id="pane-room" role="tabpanel" aria-labelledby="tab-room" hidden>
@@ -157,8 +160,53 @@
  ranges('size',12,24,1,' px');ranges('leading',12,24,10,' 倍');
  // A sample has one fixed synthetic conversation. Never infer a live ID from the DOM.
  let muted=false,muteDraft=false,muteDirty=false,chatId='',chatRevision=0,editChat='',editRevision=0,muteRequest=null,connected=false;
+ let test=null,testTimer;
+ const connection=$('#connection-status'),connectButton=$('#connect-whisper');
+ $('#connection').hidden=!privateOutput||sample||study;
+ function finishTest(message){
+  clearTimeout(testTimer);test=null;connection.textContent=message;connectButton.disabled=false;
+ }
+ function waitTest(delay,message){
+  clearTimeout(testTimer);testTimer=setTimeout(()=>finishTest(message),delay);
+ }
+ connectButton.onclick=e=>{
+  if(!e.isTrusted||!dlg.open||test||!privateOutput||sample||study)return;
+  let reason='';
+  if(!chatId||chatId!==editChat||!connected)reason='请从一条已有消息的本地项目聊天打开设置。';
+  else if(pending||muteDirty||Object.keys(baseline).some(k=>draft[k]!==baseline[k]))reason='请先保存本页的更改，再连接并测试。';
+  else if(saved.whisperMode==='off'||!saved.whisperClosing||muted)reason='请开启悄悄话和「回答后说一句」，关闭本次聊天静音后保存。';
+  else reason=testComposer(chatId);
+  if(reason){finishTest(reason);return}
+  const digits=Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>'零一二三四五六七八九'[n%10]).join('');
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+  test={chat:chatId,id,line:'小云收到试信，云印是'+digits+'。',phase:'connect'};
+  connectButton.disabled=true;connection.textContent='正在检查当前项目的连接…';
+  waitTest(12000,'主题暂未回应，请从晴空之室快捷方式打开后重试。');
+ };
+ function connectionReply(id,result){
+  if(!test||test.id!==id||test.phase!=='connect'||!dlg.open||chatId!==test.chat)return;
+  if(result!=='ready'){
+   finishTest(result==='configured'?'已写入项目配置。请在 Codex 设置的 Hooks 中审阅收尾钩子，从托盘退出，再用晴空之室重开并测试。':result);return
+  }
+  const reason=testComposer(chatId);
+  if(reason){finishTest(reason);return}
+  test.phase='display';const attempt=test;
+  connection.textContent='已发起测试，正在等这轮回答的收尾气泡。';
+  waitTest(180000,'尚未看到本次气泡。请核对钩子信任、工具权限，并从晴空之室重开后重试。');
+  close();
+  testComposer(chatId,attempt.line,()=>test===attempt).then(message=>{
+   if(test!==attempt||!message)return;
+   if(message==='manual')connection.textContent='测试消息已填入。请回到聊天，核对后点发送。';
+   else finishTest(message);
+   if(!dlg.open&&chatId===attempt.chat&&document.hasFocus())entry.click()
+  }).catch(()=>{if(test===attempt)finishTest('当前输入框无法发送测试消息。')});
+ }
+ function displayed(chat,line,isVisible){
+  if(test?.phase==='display'&&test.chat===chat&&test.line===line&&isVisible())finishTest('测试气泡已显示。');
+ }
  function chatPolicy(chat,value,rev){
   if(connected&&chatId===chat&&muted===value&&chatRevision===rev)return;
+  if(chatId!==chat||value)finishTest('');
   connected=true;chatId=chat;muted=value;chatRevision=rev;
   if(dlg.open&&!editChat&&chatId&&!muteDirty)editChat=chatId;
   if(dlg.open&&editChat!==chatId)muteDirty=false;
@@ -181,7 +229,7 @@
       ?'这里可调整总开关。请从本地聊天内打开晴空之室设置来调整当前聊天。'
       :'此窗口尚未确认当前本地聊天。可打开一条已有消息的本地聊天后重试。';
     else if(dlg.open&&editChat!==chatId)status='聊天已切换 · 重新打开设置可调整静音';
-    else status=muted?'当前聊天已静音':'已开启 · 同一聊天的窗口同步显示';
+    else status=muted?'当前聊天已静音':'当前聊天已开启悄悄话';
    }
    $('#whisper-state').textContent=status;
   }
@@ -366,6 +414,7 @@
   local.append(style,panel);
  }
  function close(){
+  if(test?.phase==='connect')finishTest('已取消本次测试。');
   expandPreview(false);
   $('#scene-preview').width=$('#scene-preview').height=0;
   if(frame){dlg.append(panel);frame.remove();frame=null}
@@ -509,8 +558,10 @@
   b.setAttribute('aria-label','查看本轮悄悄话');entry.before(b);return b;
  }
  function placeHidden(){return dlg.open||host.dataset.place==='appearance'}
- return {isEditing:()=>dlg.open,anchor:whisperAnchor,whisperEntry,chatPolicy,lily:()=>{ensure(document,'SunroomLilyNote');ensure(document,'SunroomCloudRound')},sync,receive,state:()=>({revision,editing:dlg.open,saveFonts:pending,whisperBaseRevision,muteRequest,
+ return {isEditing:()=>dlg.open,anchor:whisperAnchor,whisperEntry,chatPolicy,connectionReply,displayed,
+  connectionRequest:()=>test?.phase==='connect'&&dlg.open?{chat:test.chat,id:test.id}:null,
+  lily:()=>{ensure(document,'SunroomLilyNote');ensure(document,'SunroomCloudRound')},sync,receive,state:()=>({revision,editing:dlg.open,saveFonts:pending,whisperBaseRevision,muteRequest,
   settingsSlot:host.isConnected&&entry.getClientRects().length?host.dataset.place:'none'}),
-  stop(){stopped=true;for(const face of loaded.get(document)?.values()||[])if(face)document.fonts.delete(face);clearTimeout(timeout);panel.removeEventListener('keydown',shortcut,true);close();host.remove();sheet.remove()}};
+  stop(){stopped=true;finishTest('');for(const face of loaded.get(document)?.values()||[])if(face)document.fonts.delete(face);clearTimeout(timeout);panel.removeEventListener('keydown',shortcut,true);close();host.remove();sheet.remove()}};
 })
 

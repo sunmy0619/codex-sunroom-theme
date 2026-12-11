@@ -45,6 +45,11 @@
 [data-sun-wallpaper-path] [class*="bg-[image:var(--app-shell-content-fade,"]{
  background-image:none!important
 }
+/* Recent shells place the title fade beside the transcript, outside its wallpaper path. */
+[data-sun-room] [data-app-shell-fade][aria-hidden=true]:has(+ .thread-scroll-container, + * .thread-scroll-container),
+[data-app-shell-fade][aria-hidden=true]:has(+ [data-sun-room] .thread-scroll-container, + * [data-sun-room] .thread-scroll-container){
+ background-image:none!important
+}
 [data-sun-room] .thread-scroll-container[data-mcp-app-scroll-host]:not([class*="headerFade-"]){
  mask-image:linear-gradient(to bottom,transparent,#000 16px)
 }

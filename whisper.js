@@ -253,5 +253,11 @@
   window.addEventListener('resize',refresh);window.addEventListener('scroll',scroll,true);
   return draw();
  }
- return {set,clear,arm,show,refresh,dissolve,retained:()=>!!(dismiss&&(node?.isConnected||entry?.isConnected))};
+ function visible(){
+  if(!node?.isConnected||document.hidden||!node.checkVisibility({visibilityProperty:true,opacityProperty:true}))return false;
+  const r=node.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  return r.width>0&&r.height>0&&node.getRootNode().elementFromPoint(x,y)===node&&
+   (node.getRootNode()===document||document.elementFromPoint(x,y)===node.getRootNode().host);
+ }
+ return {set,clear,arm,show,refresh,dissolve,visible,retained:()=>!!(dismiss&&(node?.isConnected||entry?.isConnected))};
 })
