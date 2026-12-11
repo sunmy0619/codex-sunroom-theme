@@ -32,7 +32,7 @@
  const ring={x:804,y:94};
  const editorSelector='[contenteditable="true"],[contenteditable="plaintext-only"],textarea';
  const protectedArea='[role=dialog],dialog,[role=menu],[role=alert],.monaco-editor,.cm-editor,.xterm,[data-terminal],[data-diff-view],[data-diff],[class*="diff-view" i],[class*="code-editor" i],[data-mcp-app-scroll-host]:not(.thread-scroll-container),[data-app-shell-trailing-sidebar]';
- let main,compose,editor,busy=false,dark=false,moving=false;
+ let main,compose,editor,shellPage=false,busy=false,dark=false,moving=false;
  let actor=null,characterMotion=options.defaults.characterMotion;
  try{actor=createCharacter?.(ctx,art,original)}catch{/* Keep the original illustration and signals if local sampling is unavailable. */}
  let wind=null,environmentMotion=options.defaults.environmentMotion,windStrength=options.defaults.windStrength;
@@ -58,6 +58,8 @@
  let valid=false,focused=document.hasFocus(),greeted=false,engaged=false,watching=null;
  let selected=null,stopControl=null,stale=null,view=null,ready=options.sample;
  const surface='[class*="ComposerLayoutRoot"],[data-composer-surface-variant],.composer-surface-chrome';
+ const shellWorkspace='[data-app-shell-workspace]';
+ const shellContent='[data-app-shell-main-surface],[data-settings-panel],[data-codex-history-swipe-page],main,[role=main]';
  const current='.app-shell-left-panel [aria-current=page],[data-app-shell-left-panel-appearance] [aria-current=page]';
  const blocked=protectedArea+', [hidden],[inert],[aria-hidden=true],[data-app-shell-active-page=false],.app-shell-left-panel,[data-app-shell-left-panel-appearance],[data-turn-key],[data-message-author-role],[data-final-response]';
  // Codex also marks its own transcript as an MCP scroll host.
@@ -126,27 +128,18 @@
  }
  const mini=document.createElement('img');
  mini.src=options.mascot;mini.alt='';mini.draggable=false;mini.setAttribute('aria-hidden','true');mini.dataset.sunMiniGirl='';
- let miniOn=true,miniX=null,miniFrame=0;
+ let miniOn=options.defaults.miniDragon,miniPercent=options.defaults.miniDragonPercent,miniFrame=0;
  function positionMini(){
   miniFrame=0;
   if(!miniOn||!valid||!compose?.isConnected||document.hidden||document.querySelector('dialog[open],[aria-modal=true]')||fonts.state().editing){mini.remove();return}
   const rect=compose.getBoundingClientRect(),width=rect.width<400?42:52;
   if(rect.width<100||rect.top<42||rect.top>innerHeight||rect.right<=0||rect.left>=innerWidth){mini.remove();return}
   if(!mini.isConnected)document.body.append(mini);
-  const left=Math.max(rect.left+3,Math.min(rect.right-width-3,(miniX??rect.right-52)-width/2));
+  const left=rect.left+3+(rect.width-width-6)*miniPercent/100;
   mini.style.width=width+'px';mini.style.left=Math.round(left)+'px';mini.style.top=Math.round(rect.top+5)+'px'
  }
  function queueMini(){if(!document.hidden&&(miniOn||mini.isConnected)&&!miniFrame)miniFrame=requestAnimationFrame(positionMini)}
- function pointerMini(e){if(compose?.contains(e.target)){miniX=e.clientX;queueMini()}}
- function caretMini(){
-  const sel=document.getSelection();if(!editor||!sel?.rangeCount||!editor.contains(sel.focusNode))return;
-  const r=document.createRange();r.setStart(sel.focusNode,sel.focusOffset);r.collapse(true);
-  const box=r.getClientRects()[0];miniX=box?.left??editor.getBoundingClientRect().left;queueMini()
- }
  const miniEvents=new AbortController(),miniListen={capture:true,passive:true,signal:miniEvents.signal};
- document.addEventListener('pointermove',pointerMini,miniListen);
- document.addEventListener('selectionchange',caretMini,miniListen);
- document.addEventListener('input',caretMini,miniListen);
  document.addEventListener('scroll',queueMini,miniListen);
  window.addEventListener('resize',queueMini,miniListen);
  function useEditor(next){
@@ -154,7 +147,7 @@
   editor?.removeEventListener('input',input);
   editor?.removeEventListener('compositionstart',startComposition);
   editor?.removeEventListener('compositionend',endComposition);
-  clearGlow();composing=false;editor=next;miniX=null;queueMini();
+  clearGlow();composing=false;editor=next;queueMini();
   editor?.addEventListener('input',input,{passive:true});
   editor?.addEventListener('compositionstart',startComposition,{passive:true});
   editor?.addEventListener('compositionend',endComposition,{passive:true});
@@ -178,12 +171,25 @@
   if(!blend){edges.style.display='none';edges.width=edges.height=0}
   for(const el of [pic,fx])el.style.maskImage=blend?'linear-gradient(90deg,transparent,#000 '+(10-8.1*blend)+'%,#000 '+(93+5.1*blend)+'%,transparent)':'';
  }
+ let layoutKey='';
  const size=new ResizeObserver(layout);
  function layout(){
-  if(!main)return;
-  endFade();
+  const backing=stage.parentElement;
+  if(!main||!backing)return;
+  if(backing!==main){
+   const r=backing.getBoundingClientRect(),pane=main.getBoundingClientRect(),zoom=r.width/backing.clientWidth;
+   if(!Number.isFinite(zoom)||zoom<=0)return;
+   const frame=backing.closest('[data-app-shell-frame][data-app-shell-application-menu-bar=true]');
+   const rail=frame?.querySelector('[data-app-navigation-rail]');
+   const top=rail?.checkVisibility({visibilityProperty:true})?Math.max(0,rail.getBoundingClientRect().top-r.top):0;
+   const inset=[top,Math.max(0,r.right-pane.right),Math.max(0,r.bottom-pane.bottom),Math.max(0,pane.left-r.left)]
+    .map(offset=>offset/zoom+'px').join(' ');
+   if(stage.style.getPropertyValue('--sun-wallpaper-inset')!==inset)stage.style.setProperty('--sun-wallpaper-inset',inset);
+  }
   const w=stage.clientWidth,h=stage.clientHeight;
-  if(!w||!h)return;
+  const key=w+'/'+h;
+  if(!w||!h||layoutKey===key)return;
+  layoutKey=key;endFade();
   const scale=Math.min(w/870,h/1030),left=(w-1122*scale)*.56;
   // Leave the first message row clear while keeping the illustration and signal aligned.
   const top=Math.min(0,72-(ring.y+34)*scale);
@@ -248,6 +254,12 @@
    const pane=thread.closest('main,[role=main]')||thread.closest('[data-app-shell-main-content-layout]');
    if(pane&&shown(pane)&&pane.clientHeight>=280)host=pane;
   }
+  let workspace=host?.closest(shellWorkspace);
+  const page=!host&&!contrast.matches;
+  if(page){
+   workspace=[...document.querySelectorAll('[data-app-shell-frame] '+shellWorkspace)].find(el=>shown(el)&&inView(el));
+   if(workspace)host=[...workspace.querySelectorAll(shellContent)].find(el=>shown(el)&&inView(el))||workspace;
+  }
   const editors=host&&box?[...box.querySelectorAll(editorSelector)].filter(shown):[];
   const activeEditor=editors.length===1?editors[0]:null;
   const selection=document.querySelector(current);
@@ -258,11 +270,23 @@
     !activeEditor.matches('[role=searchbox],[type=search]')&&!activeEditor.closest('[role=search],search');
   if(changedPage||host!==main||box!==compose||activeEditor!==editor||valid!==unique)clearState();
   selected=selection;compose=box;valid=unique;
+  shellPage=page;
   useEditor(valid?activeEditor:null);
   watch(responsive()&&followPointer?host:null);
-  if(host!==main||!stage.isConnected){
-    bind(host);size.disconnect();stage.remove();main=host;suspendClock();
-    if(host){host.prepend(stage);size.observe(host);layout();dirty=true}
+  // Share the backing with the titlebar and align its top with the navigation rail.
+  const backing=workspace?.querySelector(':scope > [data-app-shell-surface-backing]');
+  const shared=backing&&!host.closest('[data-app-shell-workspace-layout=split]');
+  const toolbar=shared&&
+   [...workspace.querySelectorAll('[data-app-shell-main-titlebar]')].find(el=>shown(el)&&inView(el));
+  const stageHost=shared?backing:host;
+  if(host!==main||stageHost!==stage.parentElement){
+   bind(host);size.disconnect();stage.remove();main=host;suspendClock();
+   layoutKey='';
+   stage.style.removeProperty('--sun-wallpaper-inset');
+   if(stageHost){
+    stageHost.prepend(stage);size.observe(host);
+    if(shared)size.observe(backing)
+   }
   }
   icons.use(host,box);
   if(!host){busy=false;stopControl=null;finish();return}
@@ -275,6 +299,19 @@
   mark(host,'data-sun-room',scene);mark(root,'data-sun-scene',scene);
   if(linked)mark(host,'data-sun-palette');
   mark(host,'data-sun-background',backgroundLevel);
+  if(page){
+   mark(stage,'data-sun-page-decor');
+   // Clear page-sized surfaces and keep cards, controls and overlays on their native surfaces.
+   for(const pane of host.querySelectorAll('[class~="bg-surface"],[class~="electron:bg-surface"],[data-settings-panel]')){
+    if(pane.clientWidth>=host.clientWidth*.8&&pane.clientHeight>=host.clientHeight*.65&&shown(pane))mark(pane,'data-sun-clear');
+   }
+  }
+  if(shared){
+   mark(stage,'data-sun-wallpaper');
+   mark(stage,'data-sun-background',backgroundLevel);
+   mark(toolbar,'data-sun-wallpaper-toolbar');
+   for(let pane=host;pane&&pane!==workspace;pane=pane.parentElement)mark(pane,'data-sun-wallpaper-path');
+  }
   if(host.hasAttribute('data-sun-pos')||getComputedStyle(host).position==='static')mark(host,'data-sun-pos');
   mark(box,'data-sun-composer');
   if(box&&inputFeedback&&(box.hasAttribute('data-sun-composer-pos')||getComputedStyle(box).position==='static'))mark(box,'data-sun-composer-pos');
@@ -311,6 +348,7 @@
   if(options.sample&&!greeted)greet();
   if(changed)dirty=true;
   finish();
+  layout();
   wakeDraw();
  }
  function wakeDraw(){
@@ -319,7 +357,7 @@
  function draw(t){
   frame=0;
   if(!main||document.hidden||!stage.isConnected){previous=null;return}
-  const still=motion.matches,visible=!still&&backgroundLevel!=='off';
+  const still=motion.matches,visible=!shellPage&&!still&&backgroundLevel!=='off';
   const animate=visible&&characterMotion&&!!actor;
   const breeze=visible&&environmentMotion&&windStrength>0&&!!wind;
   const signalMoves=anchoredArt&&!still&&interaction&&characterMotion;
@@ -380,8 +418,9 @@
         (n.matches('button,'+editorSelector)||n.querySelector('button,'+editorSelector))))){sync();return}
   }
  });
- const fonts=createFonts({...options,onWhisper:whispers.set,onIconStyle:icons.setMode,previewScene,onRoomStyle(level,feedback,enabled,environment,strength,interactive,follow,choice,palette,showMini){
+ const fonts=createFonts({...options,onWhisper:whispers.set,onIconStyle:icons.setMode,previewScene,onRoomStyle(level,feedback,enabled,environment,strength,interactive,follow,choice,palette,showMini,miniPosition,manualPercent){
   miniOn=showMini;
+  miniPercent=miniPosition==='manual'?manualPercent:{left:0,center:50,right:100}[miniPosition];
   sceneChoice=choice||'auto';linked=palette;
   ready=true;
   if(interaction!==interactive||characterMotion!==enabled)clearState();

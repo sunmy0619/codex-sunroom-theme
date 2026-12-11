@@ -47,11 +47,20 @@ def rendering(root, edge):
     page = root / 'synthetic.html'
     page.write_text('''<!doctype html><meta charset="utf-8"><title>合成聊天</title>
 <style>body{display:flex;height:100vh}aside{width:210px}main{width:72%;height:92vh}
-article{padding:32px}footer{height:100px;width:82%;margin:90px auto}button{min-width:30px}</style>
+article{padding:32px}footer{height:100px;width:82%;margin:90px auto}button{min-width:30px}
+.footer-A8ZvKV:has([data-thread-composer-backdrop] [data-composer-body])::before{content:"";background:linear-gradient(to bottom,transparent,white)}
+.footer-A8ZvKV:has([data-thread-composer-backdrop] [data-composer-body])::after{content:"";background-color:white}
+[data-app-shell-surface-backing]::after{content:"";box-shadow:inset 0 0 0 1px gray}
+.sticky.bg-surface{background:white}
+[class~="after:from-surface"]::after{content:"";background:linear-gradient(white,transparent)}</style>
 <aside class="app-shell-left-panel"><button aria-label="设置">设置</button></aside>
-<main><article data-message-author-role="assistant">合成回复。𠮷，繁體，🙂。<pre>print('test')</pre></article>
-<footer data-composer-surface-variant="default"><div contenteditable="true">合成草稿</div>
-<div data-composer-trailing-controls><button aria-label="发送" data-testid="send-button"><svg width="16" height="16"><path d="M0 0 L16 16"/></svg></button></div></footer></main>
+<main><div class="thread-scroll-container" data-mcp-app-scroll-host><article data-message-author-role="assistant">合成回复。𠮷，繁體，🙂。<pre>print('test')</pre></article></div>
+<div class="footer-A8ZvKV absolute pointer-events-none"><div data-thread-scroll-footer="true"><div data-thread-composer-backdrop>
+<footer data-composer-surface-variant="default">
+<div id="footer-fade" aria-hidden="true" class="background-uNUrfY fade-AcMqqj absolute pointer-events-none from-surface" style="background-image:linear-gradient(transparent,white)"></div>
+<div id="footer-fill" aria-hidden="true" class="background-uNUrfY surface-nr8PSS absolute pointer-events-none bg-surface" style="background-color:white"></div>
+<div data-composer-body contenteditable="true">合成草稿</div>
+<div data-composer-trailing-controls><button aria-label="发送" data-testid="send-button"><svg width="16" height="16"><path d="M0 0 L16 16"/></svg></button></div></footer></div></div></div></main>
 <output id="result">pending</output><script>window.onerror=()=>{document.querySelector('#result').textContent='error'};
 // Headless DOM dumping advances virtual timers while display frames can be suspended.
 window.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()),16);
@@ -64,8 +73,76 @@ window.cancelAnimationFrame=clearTimeout;
  const s=sunroom.state();
  if(!s.painted||!s.composerStyled||s.characterReady||s.environmentReady)throw Error('empty artwork fallback '+JSON.stringify(s));
  if(document.querySelectorAll('[data-sun-decor]').length!==1)throw Error('duplicate decor');
+ const footerFade=document.querySelector('#footer-fade'),footerFill=document.querySelector('#footer-fill');
+ const footer=document.querySelector('.footer-A8ZvKV');
+ if(getComputedStyle(footerFade).backgroundImage!=='none'||getComputedStyle(footerFill).backgroundColor!=='rgba(0, 0, 0, 0)')
+  throw Error('native footer covers the theme');
+ if(getComputedStyle(footer,'::before').backgroundImage!=='none'||getComputedStyle(footer,'::after').backgroundColor!=='rgba(0, 0, 0, 0)')
+  throw Error('anchored composer footer covers the theme');
+ if(getComputedStyle(document.querySelector('.thread-scroll-container')).maskImage==='none')throw Error('transcript top fade missing');
+ if(getComputedStyle(footerFill.parentElement).backgroundImage==='none')throw Error('composer lost its own surface');
+ const frame=document.createElement('div');
+ frame.dataset.appShellFrame='';
+ frame.dataset.appShellApplicationMenuBar='true';
+ frame.style.cssText='position:fixed;inset:36px 0 0';
+ frame.innerHTML='<nav data-app-navigation-rail style="position:absolute;inset:8px auto 0 0;width:60px"></nav><div data-app-shell-workspace style="position:absolute;inset:0 0 0 60px"><div data-app-shell-surface-backing style="position:absolute;inset:0;background:#fff"></div></div>';
+ const rail=frame.firstElementChild,workspace=frame.lastElementChild,backing=workspace.firstElementChild;
+ const chat=document.querySelector('main');
+ chat.style.cssText='position:absolute;inset:8px 0 0;width:auto;height:auto';
+ const toolbar=document.createElement('header');
+ toolbar.dataset.appShellMainTitlebar='';
+ toolbar.style.cssText='position:absolute;inset:0 0 auto;height:40px';
+ workspace.append(chat,toolbar);document.body.append(frame);
+ document.dispatchEvent(new Event('visibilitychange'));
+ const stage=backing.querySelector('[data-sun-decor]');
+ if(!stage||stage.getBoundingClientRect().top!==rail.getBoundingClientRect().top)throw Error('workspace top misaligned with rail');
+ if(getComputedStyle(backing).backgroundColor!=='rgba(0, 0, 0, 0)'||getComputedStyle(backing,'::after').boxShadow!=='none')
+  throw Error('workspace border or exposed backing');
+ const settings=document.createElement('div');
+ settings.dataset.settingsPanel='';
+ settings.style.cssText=chat.style.cssText+';background:white';
+ settings.innerHTML='<div class="sticky bg-surface after:from-surface"><div role="group"><button aria-pressed="true">概览</button><button aria-pressed="false">分析</button></div></div><div class="rounded-2xl ring-border-subtle" style="background-color:var(--color-background-panel,white)"><progress value="79" max="100"></progress></div>';
+ chat.replaceWith(settings);
+ document.dispatchEvent(new Event('visibilitychange'));
+ if(!stage.hasAttribute('data-sun-page-decor')||!settings.hasAttribute('data-sun-room')||sunroom.state().editorReady)
+  throw Error('shell theme unavailable outside chat');
+ const tabs=settings.firstElementChild,card=settings.lastElementChild,progress=card.firstElementChild;
+ const lightCard=getComputedStyle(card).backgroundColor;
+ if(lightCard==='rgb(255, 255, 255)'||getComputedStyle(tabs).backgroundColor!==lightCard||
+    getComputedStyle(tabs,'::after').backgroundImage!=='none'||progress.value!==79)
+  throw Error('usage surfaces did not adopt the light palette');
+ document.documentElement.setAttribute('data-theme','dark');
+ document.dispatchEvent(new Event('visibilitychange'));
+ if(getComputedStyle(card).backgroundColor===lightCard||!tabs.querySelector('button[aria-pressed=true]'))
+  throw Error('usage surfaces did not adopt the dark palette');
+ function checkSharedBackground(host){
+  const surface=getComputedStyle(host);
+  if(surface.backgroundImage!=='none'||surface.backgroundColor!=='rgba(0, 0, 0, 0)'||
+     getComputedStyle(stage).backgroundImage==='none')throw Error('shared wallpaper hidden behind '+host.tagName);
+ }
+ checkSharedBackground(settings);
+ if(!getComputedStyle(toolbar).backgroundImage.includes('linear-gradient'))throw Error('dark toolbar mist missing');
+ settings.replaceWith(chat);
+ document.dispatchEvent(new Event('visibilitychange'));
+ if(stage.hasAttribute('data-sun-page-decor')||!sunroom.state().editorReady)throw Error('chat theme did not resume');
+ checkSharedBackground(chat);
+ const draft=chat.querySelector('[contenteditable]'),composer=draft.closest('[data-sun-composer]');
+ const idleShadow=getComputedStyle(composer).boxShadow;
+ draft.focus();
+ if(getComputedStyle(composer).boxShadow===idleShadow||getComputedStyle(composer).backgroundImage==='none')
+  throw Error('dark composer surface or focus ring missing');
+ if(getComputedStyle(footer,'::before').backgroundImage!=='none'||getComputedStyle(footer,'::after').backgroundColor!=='rgba(0, 0, 0, 0)')
+  throw Error('dark footer covers shared wallpaper');
+ document.documentElement.removeAttribute('data-theme');
+ document.dispatchEvent(new Event('visibilitychange'));
+ checkSharedBackground(chat);
+ if(getComputedStyle(toolbar).backgroundImage!=='none')throw Error('dark mist leaked into light toolbar');
  sessionStorage.clear();sunroom.stop();
  if(document.querySelector('[data-sun-decor],[data-sun-active],[data-sun-mini-girl]'))throw Error('theme residue');
+ if(getComputedStyle(footerFade).backgroundImage==='none'||getComputedStyle(footerFill).backgroundColor!=='rgb(255, 255, 255)')
+  throw Error('native footer was not restored');
+ if(getComputedStyle(footer,'::before').backgroundImage==='none'||getComputedStyle(footer,'::after').backgroundColor!=='rgb(255, 255, 255)')
+  throw Error('anchored footer was not restored');
  if(document.querySelector('button[aria-label="发送"]').textContent!=='')throw Error('native control changed');
  result.textContent='passed';
 })().catch(e=>{document.querySelector('#result').textContent=e.message});</script>'''.replace('PAYLOAD',engine.payload(sample=True)), 'utf8')
@@ -80,7 +157,7 @@ window.cancelAnimationFrame=clearTimeout;
         import re
         match = re.search(rb'<output id="result">([^<]{0,180})', output.stdout)
         raise RuntimeError(f'Isolated renderer failed: {output.returncode}, {match.group(1) if match else None}')
-    print('PASS isolated Edge rendered the no-art fallback and restored the native controls.')
+    print('PASS isolated Edge rendered the no-art fallback, themed the shared workspace and restored the native controls.')
 
 
 def main(edge):

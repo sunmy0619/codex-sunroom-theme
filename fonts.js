@@ -38,6 +38,10 @@
  <label class="check"><input id="interaction" type="checkbox">陪伴互动</label>
  <label class="check"><input id="follow-pointer" type="checkbox">鼠标视线跟随</label>
  <label class="check"><input id="mini-dragon" type="checkbox">输入框小龙娘</label>
+ <div class="mini-dragon-position">
+ <label>小龙娘位置<select id="mini-dragon-position"><option value="left">固定靠左</option><option value="center">固定居中</option><option value="right">固定靠右</option><option value="manual">手动调节</option></select></label>
+ <label hidden>水平位置 <output id="mini-dragon-value" for="mini-dragon-percent"></output><input id="mini-dragon-percent" type="range" min="0" max="100" step="1" aria-label="水平位置"></label>
+ </div>
  <button id="reset-room" type="button">恢复画面默认</button>
  </div>
  </section><section id="pane-fonts" role="tabpanel" aria-labelledby="tab-fonts" hidden>
@@ -220,12 +224,26 @@
  $('#wind-strength').onchange=e=>{draft.windStrength=Number(e.target.value)};
  $('#interaction').onchange=e=>{draft.interaction=e.target.checked;preview()};
  $('#follow-pointer').onchange=e=>{draft.followPointer=e.target.checked};
- $('#mini-dragon').onchange=e=>{draft.miniDragon=e.target.checked};
+ const miniToggle=$('#mini-dragon'),miniPosition=$('#mini-dragon-position'),miniPercent=$('#mini-dragon-percent');
+ const miniValue=$('#mini-dragon-value');
+ function miniControls(){
+  miniToggle.checked=draft.miniDragon;
+  miniPosition.value=draft.miniDragonPosition;
+  miniPosition.disabled=!draft.miniDragon;
+  miniPercent.parentElement.hidden=draft.miniDragonPosition!=='manual';
+  miniPercent.disabled=!draft.miniDragon;
+  miniPercent.value=String(draft.miniDragonPercent);
+  miniValue.value=miniPercent.value+'%';
+ }
+ miniToggle.onchange=e=>{draft.miniDragon=e.target.checked;miniControls()};
+ miniPosition.onchange=e=>{draft.miniDragonPosition=e.target.value;miniControls()};
+ miniPercent.oninput=e=>{draft.miniDragonPercent=e.target.valueAsNumber;miniValue.value=draft.miniDragonPercent+'%'};
  $('#character-motion').onchange=e=>{draft.characterMotion=e.target.checked};
  $('#input-feedback').onchange=e=>{draft.inputFeedback=e.target.checked};
  $('#reset-room').onclick=()=>{
   draft.scene=defaults.scene;draft.scenePalette=defaults.scenePalette;showScene();
   draft.backgroundLevel=defaults.backgroundLevel;draft.inputFeedback=defaults.inputFeedback;draft.characterMotion=defaults.characterMotion;draft.miniDragon=defaults.miniDragon;
+   draft.miniDragonPosition=defaults.miniDragonPosition;draft.miniDragonPercent=defaults.miniDragonPercent;
   draft.interaction=defaults.interaction;draft.followPointer=defaults.followPointer;
   draft.environmentMotion=defaults.environmentMotion;draft.windStrength=defaults.windStrength;preview();
  };
@@ -254,7 +272,7 @@
   $('#wind-strength').value=String(draft.windStrength);$('#wind-strength').disabled=!draft.environmentMotion;
   $('#interaction').checked=draft.interaction;
   $('#follow-pointer').checked=draft.followPointer;
-  $('#mini-dragon').checked=draft.miniDragon!==false;
+   miniControls();
   $('#follow-pointer').disabled=!draft.interaction;
   $('#character-motion').checked=draft.characterMotion;
   $('#input-feedback').checked=draft.inputFeedback;
@@ -418,7 +436,7 @@
   apply();
   onWhisper((sample||study||privateOutput)&&!muted?saved.whisperMode:'off',saved.whisperWorking,saved.whisperClosing);
   onIconStyle(saved.iconStyle);
-  onRoomStyle(saved.backgroundLevel,saved.inputFeedback,saved.characterMotion,saved.environmentMotion,saved.windStrength,saved.interaction,saved.followPointer,saved.scene,saved.scenePalette,saved.miniDragon!==false);
+   onRoomStyle(saved.backgroundLevel,saved.inputFeedback,saved.characterMotion,saved.environmentMotion,saved.windStrength,saved.interaction,saved.followPointer,saved.scene,saved.scenePalette,saved.miniDragon,saved.miniDragonPosition,saved.miniDragonPercent);
   if(dlg.open)preview();
  }
  if(sample&&!study){
@@ -441,6 +459,8 @@
     (data.windStrength===undefined||[0,45,75,100].includes(data.windStrength))&&
     (data.characterMotion===undefined||typeof data.characterMotion==='boolean')&&
     (data.miniDragon===undefined||typeof data.miniDragon==='boolean')&&
+     (data.miniDragonPosition===undefined||['left','center','right','manual'].includes(data.miniDragonPosition))&&
+     (data.miniDragonPercent===undefined||Number.isInteger(data.miniDragonPercent)&&data.miniDragonPercent>=0&&data.miniDragonPercent<=100)&&
     (data.inputFeedback===undefined||typeof data.inputFeedback==='boolean'))receive(data,false,1,null);
   }catch{warning=true}
  }
