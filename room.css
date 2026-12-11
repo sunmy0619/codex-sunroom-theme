@@ -179,8 +179,14 @@ html[data-sun-active] [data-settings-panel] .sticky.bg-surface[class~="after:fro
 html[data-sun-active] [data-settings-panel] .sticky.bg-surface[class~="after:from-surface"] [role=group] button[aria-pressed=true]{
  background:linear-gradient(110deg,var(--sun-selected))!important
 }
+/* The shared stage owns the dark base. Standalone panes paint their own. */
+html[data-sun-dark] :is([data-sun-wallpaper],[data-sun-room]:not([data-sun-wallpaper-path])){
+ background:linear-gradient(140deg,#171b2e,#24243c)!important
+}
+html[data-sun-dark] [data-sun-wallpaper-toolbar]{
+ background:linear-gradient(to bottom,color-mix(in srgb,var(--sun-header) 70%,transparent),transparent)!important
+}
 html[data-sun-dark] :is([data-sun-room],[data-sun-wallpaper]){
- background:linear-gradient(140deg,#171b2e,#24243c)!important;
  --sun-ink:#f1f2fc;--sun-dim:#d7ddf3;--sun-accent:#e2dcff;--sun-link:#b9ddff;
  --sun-art:.38;--sun-art-soft:.25;--sun-art-strong:.53;
  --sun-reading-wash:#171d3554;--sun-art-filter:brightness(.69) saturate(.67);

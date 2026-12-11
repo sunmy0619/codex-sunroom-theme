@@ -89,7 +89,10 @@ window.cancelAnimationFrame=clearTimeout;
  const rail=frame.firstElementChild,workspace=frame.lastElementChild,backing=workspace.firstElementChild;
  const chat=document.querySelector('main');
  chat.style.cssText='position:absolute;inset:8px 0 0;width:auto;height:auto';
- workspace.append(chat);document.body.append(frame);
+ const toolbar=document.createElement('header');
+ toolbar.dataset.appShellMainTitlebar='';
+ toolbar.style.cssText='position:absolute;inset:0 0 auto;height:40px';
+ workspace.append(chat,toolbar);document.body.append(frame);
  document.dispatchEvent(new Event('visibilitychange'));
  const stage=backing.querySelector('[data-sun-decor]');
  if(!stage||stage.getBoundingClientRect().top!==rail.getBoundingClientRect().top)throw Error('workspace top misaligned with rail');
@@ -112,10 +115,28 @@ window.cancelAnimationFrame=clearTimeout;
  document.dispatchEvent(new Event('visibilitychange'));
  if(getComputedStyle(card).backgroundColor===lightCard||!tabs.querySelector('button[aria-pressed=true]'))
   throw Error('usage surfaces did not adopt the dark palette');
- document.documentElement.removeAttribute('data-theme');
+ function checkSharedBackground(host){
+  const surface=getComputedStyle(host);
+  if(surface.backgroundImage!=='none'||surface.backgroundColor!=='rgba(0, 0, 0, 0)'||
+     getComputedStyle(stage).backgroundImage==='none')throw Error('shared wallpaper hidden behind '+host.tagName);
+ }
+ checkSharedBackground(settings);
+ if(!getComputedStyle(toolbar).backgroundImage.includes('linear-gradient'))throw Error('dark toolbar mist missing');
  settings.replaceWith(chat);
  document.dispatchEvent(new Event('visibilitychange'));
  if(stage.hasAttribute('data-sun-page-decor')||!sunroom.state().editorReady)throw Error('chat theme did not resume');
+ checkSharedBackground(chat);
+ const draft=chat.querySelector('[contenteditable]'),composer=draft.closest('[data-sun-composer]');
+ const idleShadow=getComputedStyle(composer).boxShadow;
+ draft.focus();
+ if(getComputedStyle(composer).boxShadow===idleShadow||getComputedStyle(composer).backgroundImage==='none')
+  throw Error('dark composer surface or focus ring missing');
+ if(getComputedStyle(footer,'::before').backgroundImage!=='none'||getComputedStyle(footer,'::after').backgroundColor!=='rgba(0, 0, 0, 0)')
+  throw Error('dark footer covers shared wallpaper');
+ document.documentElement.removeAttribute('data-theme');
+ document.dispatchEvent(new Event('visibilitychange'));
+ checkSharedBackground(chat);
+ if(getComputedStyle(toolbar).backgroundImage!=='none')throw Error('dark mist leaked into light toolbar');
  sessionStorage.clear();sunroom.stop();
  if(document.querySelector('[data-sun-decor],[data-sun-active],[data-sun-mini-girl]'))throw Error('theme residue');
  if(getComputedStyle(footerFade).backgroundImage==='none'||getComputedStyle(footerFill).backgroundColor!=='rgb(255, 255, 255)')
