@@ -1,5 +1,9 @@
 import os,sys,time,tempfile,subprocess,threading,queue,json
 from pathlib import Path
+
+class WindowListTimeout(queue.Empty):
+ """A read-only window list request exhausted its reply budget."""
+
 class Pipes:
  DEFAULT_REPLY_SECONDS=10
  reply_timeout=DEFAULT_REPLY_SECONDS
@@ -54,26 +58,37 @@ class Pipes:
   finally:
    os.close(self.r);self.r=None
    self.q.put(None)
- def call(self,method,params=None,session=None,timeout=None,*,stage=None):
-  timeout=self.reply_timeout if timeout is None else timeout
-  label=f'{stage}（{method}）' if stage else method
-  if self.reply_deadline is not None and time.monotonic()>=self.reply_deadline:
-   raise queue.Empty(f'等待 {label} 前，启动检测总时限已到')
+ def send(self,method,params=None,session=None):
   self.n+=1
   msg=dict(id=self.n,method=method,params=params or {})
   if session:msg['sessionId']=session
   raw=json.dumps(msg).encode()+b'\0'
   while raw:raw=raw[os.write(self.w,raw):]
+  return msg['id']
+
+ def call(self,method,params=None,session=None,timeout=None,*,stage=None):
+  timeout=self.reply_timeout if timeout is None else timeout
+  label=f'{stage}（{method}）' if stage else method
+  timeout_error=WindowListTimeout if method=='Target.getTargets' else queue.Empty
+  if self.reply_deadline is not None and time.monotonic()>=self.reply_deadline:
+   raise timeout_error(f'等待 {label} 前，启动时限已到')
+  pending={self.send(method,params,session)}
   started=time.monotonic()
   until=started+timeout
   if self.reply_deadline is not None:until=min(until,self.reply_deadline)
   while True:
    try:result=self.q.get(timeout=max(0,until-time.monotonic()))
    except queue.Empty:
-    elapsed=time.monotonic()-started
-    raise queue.Empty(f'{label} 等待 {elapsed:.1f} 秒仍未收到回复') from None
+    now=time.monotonic()
+    # Only repeat the read-only startup snapshot. Accept a late answer to either ID.
+    if method=='Target.getTargets' and self.reply_deadline is not None and len(pending)==1 and now<self.reply_deadline:
+     pending.add(self.send(method,params,session))
+     until=min(now+timeout,self.reply_deadline)
+     continue
+    retry='（已重新查询一次）' if len(pending)>1 else ''
+    raise timeout_error(f'{label} 等待 {now-started:.1f} 秒仍未收到回复{retry}') from None
    if result is None:raise EOFError('pipe ended')
-   if result['id']==self.n:
+   if result['id'] in pending:
     if 'error' in result:raise ValueError(result['error'].get('message','protocol error'))
     return result['result']
  def endtest(self):
