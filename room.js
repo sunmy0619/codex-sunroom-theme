@@ -451,7 +451,8 @@
         (n.matches('button,'+editorSelector)||n.querySelector('button,'+editorSelector))))){sync();return}
   }
  });
- const fonts=createFonts({...options,onWhisper:whispers.set,onIconStyle:icons.setMode,previewScene,onRoomStyle(level,feedback,enabled,environment,strength,interactive,follow,choice,palette,showMini,miniPosition,manualPercent){
+ let testComposer=()=>'请从本地聊天内打开设置。';
+ const fonts=createFonts({...options,testComposer:(...args)=>testComposer(...args),onWhisper:whispers.set,onIconStyle:icons.setMode,previewScene,onRoomStyle(level,feedback,enabled,environment,strength,interactive,follow,choice,palette,showMini,miniPosition,manualPercent){
   miniOn=showMini;
   if(miniMode!==miniPosition)pointerX=null;
   miniMode=miniPosition;
@@ -534,6 +535,54 @@
     last.matches('[data-final-response]'))}
   }
   let sharedLine=null,dismissed=null,lastDrawn=null;
+  const attachments='[data-composer-attachment-pill],[data-attachment-id],[data-appshot-attachment],[data-office-selection-chip],[data-dependency-chip],[data-composer-attachments-row]:not(:empty),[data-visible-attachments=true]';
+  // Codex renders an unaccepted prediction, including its mention icons, inside the editor.
+  const prediction='span[data-cumberbatch][inert][aria-hidden=true]';
+  function draftText(){
+   if(editor.matches('textarea'))return editor.value;
+   if(!editor.querySelector(prediction))return editor.textContent;
+   const walker=document.createTreeWalker(editor,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+    acceptNode:n=>n.nodeType===Node.TEXT_NODE?NodeFilter.FILTER_ACCEPT:
+     n.matches(prediction)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP
+   });
+   let text='',n;
+   while(n=walker.nextNode())text+=n.data;
+   return text;
+  }
+  function outsidePrediction(node){
+   const hint=node.closest(prediction);
+   if(node.matches('img.ProseMirror-separator[alt=""]:not([src]):not([srcset])')&&
+      node.previousElementSibling?.matches(prediction)&&editor.contains(node))return false;
+   return !hint||!editor.contains(hint);
+  }
+  function canTest(chat,expected=''){
+   const v=view();
+   if(closed||!valid||!v.visible||!v.turn||v.chat!==chat||!document.hasFocus())return '请回到有消息的本地聊天再测试。';
+   if(v.busy||compose.querySelector('[data-sun-stop]'))return '当前任务还在进行，等它结束后再测试。';
+   if(compose.closest(attachments)||[...compose.querySelectorAll(attachments)].some(outsidePrediction)||
+      [...editor.querySelectorAll('[contenteditable=false],img,[data-node-view-wrapper]')].some(outsidePrediction))
+    return '输入框里有附件或引用，请先处理后再测试。';
+   if(draftText()!==expected||(!expected&&[...editor.querySelectorAll('p+p')].some(outsidePrediction)))return '输入框已有草稿，请先处理后再测试。';
+   return '';
+  }
+  async function sendTest(chat,line,current){
+   const prompt='晴空之室收尾气泡连接测试。请调用 sunroom_whisper 的 whisper 工具一次，phase 选 closing，text 填「'+line+'」。然后简短结束本轮。';
+   const reason=canTest(chat);
+   if(reason)return reason;
+   const box=editor,initial=view().epoch;
+   box.focus({preventScroll:true});
+   if(!document.execCommand('insertText',false,prompt))return '当前输入框无法填入测试消息。';
+   for(let i=0;i<12;i++){
+    await new Promise(r=>setTimeout(r,40));
+    if(!current()||editor!==box||document.activeElement!==box||view().epoch!==initial||canTest(chat,prompt))
+     return '输入框或聊天已变化，已停止自动发送。';
+    const buttons=[...compose.querySelectorAll('[data-composer-trailing-controls] button')].filter(b=>
+     shown(b)&&inView(b)&&icons.composerAction(b)==='send'&&!b.matches(':disabled,[aria-disabled=true],[aria-busy=true]'));
+    if(buttons.length===1){buttons[0].click();return ''}
+   }
+   return 'manual';
+  }
+  testComposer=(chat,line,current)=>line?sendTest(chat,line,current):canTest(chat);
   function redrawGuard(){view()}
   const guard=new MutationObserver(redrawGuard);
   guard.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:[
@@ -543,7 +592,7 @@
   window.navigation?.addEventListener('currententrychange',moved);
   document.addEventListener('visibilitychange',moved);
   closePrivateOutput=()=>{closed=true;cancel();guard.disconnect();window.navigation?.removeEventListener('currententrychange',moved);document.removeEventListener('visibilitychange',moved)};
-  return Object.freeze({view,finalSeen(chat,turn){
+  return Object.freeze({view,connectionRequest:fonts.connectionRequest,connectionReply:fonts.connectionReply,finalSeen(chat,turn){
    const v=view();if(!chat||v.chat!==chat||v.turn===turn&&v.busy)return false;
    return [...document.querySelector(activePage).querySelectorAll('[data-final-response][data-response-update-turn]')].some(n=>
     n.dataset.responseUpdateThread===chat&&n.dataset.responseUpdateTurn===turn&&n.dataset.responseUpdateHost==='local')
@@ -551,7 +600,10 @@
    const v=view();if(closed||v.chat!==chat||v.epoch!==expected||!v.visible||id&&!v.turn)return false;
    if(!id){if(sharedLine){sharedLine=null;whispers.dissolve()}return true}
    if(dismissed?.id===id)return false;
-   if(sharedLine?.id===id&&whispers.retained())return true;
+   if(sharedLine?.id===id&&whispers.retained()){
+    if(line.phase==='closing')fonts.displayed(chat,line.text,whispers.visible);
+    return true
+   }
    const token=whispers.arm(true,()=>{dismissed={chat,id};sharedLine=null},lastDrawn!==id);
    if(!token)return false;
    if(!whispers.show(token,line))return false;

@@ -152,6 +152,16 @@ window.cancelAnimationFrame=clearTimeout;
  document.dispatchEvent(new Event('visibilitychange'));
  if(stage.hasAttribute('data-sun-page-decor')||!sunroom.state().editorReady)throw Error('chat theme did not resume');
  checkSharedBackground(chat);
+ // The current shell paints its header fade in a sibling of the chat content.
+ const shellFade=document.createElement('div'),otherPane=document.createElement('section');
+ shellFade.setAttribute('aria-hidden','true');shellFade.dataset.appShellFade='';
+ shellFade.style.backgroundImage='linear-gradient(to bottom, #171717, transparent)';
+ const otherFade=shellFade.cloneNode();otherPane.append(otherFade);workspace.append(otherPane);
+ chat.before(shellFade);
+ if(getComputedStyle(shellFade).backgroundImage!=='none'||getComputedStyle(otherFade).backgroundImage==='none')
+  throw Error('shell title fade not scoped to themed chat');
+ const innerFade=shellFade.cloneNode();chat.insertBefore(innerFade,chat.querySelector('.thread-scroll-container'));
+ if(getComputedStyle(innerFade).backgroundImage!=='none')throw Error('nested title fade covers chat');
  const draft=chat.querySelector('[contenteditable]'),composer=draft.closest('[data-sun-composer]');
  const idleShadow=getComputedStyle(composer).boxShadow;
  draft.focus();
@@ -183,6 +193,8 @@ window.cancelAnimationFrame=clearTimeout;
  document.dispatchEvent(new Event('visibilitychange'));
  if(stage.parentElement!==chat||chat.hasAttribute('data-sun-wallpaper-path'))throw Error('split wallpaper leaked');
  sessionStorage.clear();sunroom.stop();
+ if(getComputedStyle(shellFade).backgroundImage==='none'||getComputedStyle(innerFade).backgroundImage==='none')
+  throw Error('native title fade was not restored');
  if(document.querySelector('[data-sun-decor],[data-sun-active],[data-sun-mini-girl]'))throw Error('theme residue');
  if(getComputedStyle(footerFade).backgroundImage==='none'||getComputedStyle(footerFill).backgroundColor!=='rgb(255, 255, 255)')
   throw Error('native footer was not restored');

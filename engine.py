@@ -107,6 +107,20 @@ class Rooms:
   same=all(previous.get(k)==view.get(k) for k in ('chat','turn','epoch','busy','visible'))
   view['since']=previous['since'] if same and 'since' in previous else time.monotonic()
   self.chat_views[key]=view
+  if result.get('editing') and view['visible'] and view['chat'] and not view['busy'] and not muted:
+   request=self._output(port,'function(){return this.connectionRequest()}',[])
+   if (isinstance(request,dict) and request.get('chat')==view['chat'] and
+       self.values['whisperClosing'] and self.values['whisperMode']!='off'):
+    try:identifier=UUID(request['id']).hex
+    except (ValueError,KeyError,TypeError,AttributeError):identifier=None
+    if identifier:
+     prior=previous.get('connection')
+     if prior and prior[0]==identifier:reply=prior[1]
+     else:
+      from whisperconnect import connect
+      reply=connect(view['chat'])
+     view['connection']=(identifier,reply)
+     self._output(port,'function(...args){this.connectionReply(...args)}',[identifier,reply])
   policy_key=(port,view['chat'],bool(muted),version)
   if previous.get('applied_policy')==policy_key or self._output(port,'function(...args){return this.policy(...args)}',[view['chat'],bool(muted),version]) is True:
    view['applied_policy']=policy_key

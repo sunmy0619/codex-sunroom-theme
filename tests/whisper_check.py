@@ -5,12 +5,52 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import sqlite3
 from uuid import uuid4
 
 SOURCE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SOURCE))
 from chatrelay import ChatRelay, endpoint, mute_for
 import fontprefs
+from whisperconnect import configure, project_for, settings, ConnectionIssue
+
+
+def connection_check(root, thread):
+    home, project = root / 'codex-home', root / '项目'
+    home.mkdir()
+    project.mkdir()
+    with sqlite3.connect(home / 'state_5.sqlite') as db:
+        db.execute('CREATE TABLE threads (id TEXT PRIMARY KEY, cwd TEXT)')
+        db.execute('INSERT INTO threads VALUES (?,?)', (thread, str(project)))
+    user = {'projects': {str(project): {'trust_level': 'trusted'}}}
+    assert project_for(thread, home, user) == (project, project)
+    try:
+        project_for(thread, home, {})
+    except ConnectionIssue:
+        pass
+    else:
+        raise AssertionError('untrusted project accepted')
+    folder = project / '.codex'
+    folder.mkdir()
+    path = folder / 'config.toml'
+    original = b'# existing comment\r\n[features]\r\nexample = true\r\n'
+    path.write_bytes(original)
+    def setup():
+        return configure(project, project, home, user, Path(sys.executable), root / 'new folder' / 'whisper.py')
+    assert setup() == 'configured'
+    first = path.read_bytes()
+    parsed = settings(first)
+    assert first.startswith(original) and parsed['mcp_servers']['sunroom_whisper']['args'][-1] == '--daily'
+    assert parsed['hooks']['Stop'][0]['hooks'][0]['command'].endswith('whisper.py" --finished')
+    assert setup() == 'ready' and path.read_bytes() == first
+    path.write_bytes(first.replace(b'--daily', b'--custom'))
+    try:
+        setup()
+    except ConnectionIssue:
+        pass
+    else:
+        raise AssertionError('existing conflicting configuration replaced')
+    assert path.read_bytes() == first.replace(b'--daily', b'--custom')
 
 
 def main():
@@ -21,6 +61,7 @@ def main():
         prefs = path / 'fonts.v1.json'
         assert fontprefs.save({**fontprefs.DEFAULT,'whisperMode':'natural'},prefs)
         thread,turn,call=map(str,(uuid4(),uuid4(),uuid4()))
+        connection_check(path, thread)
         inbox = ChatRelay(path,path)
         process = subprocess.Popen([sys.executable,'-I','-B',str(path/'whisper.py'),'--daily'],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

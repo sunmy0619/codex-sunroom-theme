@@ -1,19 +1,19 @@
 {
-  "version": "0.1.4",
+  "version": "0.1.5",
   "files": {
     "sunroom.ico": "bd8c420a37d2776c8c520c661f286d960e4835026957030f4db111666c2e3f8d",
     "start.py": "e1a4f143c7de0e9a042daf6731ec50dfef4d5cbfd0cb7c2551b46f52e44e0199",
     "launch.py": "3e034ff75a82f147cc1ba692e71d6e6d1ecc9f06b981113c1087e7d79923d244",
-    "engine.py": "514e2c9482e1abe336a5438e5f37f6b3e660a554e9847e4f6780c4640833d6ea",
+    "engine.py": "84cbcd252ac46516316bf14bf972785438075271c4ae8a7e6b9f4194f55fd4e9",
     "transport.py": "371cff05c43e0ede9de9d12d8cd78ef7db65d3b35c3aabb0b7f124ca2509a4e7",
     "fontprefs.py": "21ef7259e59d5cf62c8f03f84b57ce5c6298c9373050804df5425c5d42e6c39b",
     "chatrelay.py": "04a2d3e2f2a0d46bdb49b88d39d05438ea602eee4dd4c7a24415664cb1e633a0",
     "chatmute.py": "0885324de41396e5c24f065b469aa26ba6c952ca3392b1f229dd9a5b8e20e651",
     "whisper.py": "a0502fe65c8c2eb712d02bf457a51745ed0f35d9b8994c3dc67ebeee0d1436cc",
-    "room.js": "917465abb9d012158e54de9c8fc8ff1e34d1f780b5e8235f59418671c64bbedd",
-    "room.css": "4fb75d31301f8325f837a6271e3f3e26496d6b9d19d2c9c8da210145c51f9afd",
-    "fonts.js": "d26214ad7af2ea0642bde575731719bb7fb2a72c588dcae64e17da5fd2c20132",
-    "fonts.css": "e614c12930d611b0f44c83ac056134377df3d9a3c08c0da3f2bd9ed7bbc20df6",
+    "room.js": "30ce69092b90368d2811560d307209268fc4b7322e5e6ea9fe04f541ea9483d4",
+    "room.css": "302a67c55bcc1bf2e4f9c4efde59790be6388701b3030b3191c1b8850781cdc6",
+    "fonts.js": "ba56eeaa50ea42dca0385a2e55cabd4d12649f7409cc51dd070c7e64b235cf4f",
+    "fonts.css": "6c9a8572e9cbe30c5d2a9a1e991429cc1d37b02f19aca87c34347f8a90dbb0c1",
     "icons.js": "915078c1a37abd15903173338fd14298f5f13ab80075d2144b4554f2b4e114e4",
     "icons.svg": "222f20d71716cd0e8923fca02d649544708c9a67d4dc2e1206239f4828a76fd5",
     "wings.js": "c7b18ff7cfb9670139030f12ec403fead7446cb0eb205c628cd9e84e679c970f",
@@ -21,10 +21,10 @@
     "companion.js": "b0ddef5d9cfe40c94bf360b49c7093eb3ecebb779649b414b5835a1cbecaec62",
     "environment.js": "4b02a443ca8e37e6ba088342806c807d58640b7127e83df71877e07fcd14bc06",
     "scenes.js": "9feb55c6aeedae92b4242a3e5b1af74d1a9b21a7b9e929d3bf6c9cfbd67671c9",
-    "whisper.js": "03ab75eab40066012bbfaa9ca8aed762ce2ebb1912fe2632735103c45b62829e",
+    "whisper.js": "737d7ef6b7b4f3d5868a11f05ff718e1dad02e885a6eee0b289d1d90c669c588",
     "placeholder.png": "ba3f50aaaae3b47fac3527c54261017af98ff6b68569892c0fd8d1cff85b970e",
     "mascot.png": "a9fabd0ced80e2cb12a648a4281ad0832587bb679fe2690ccb4ce83fa3071cd0",
-    "guide.txt": "b5c2441b9a9380c55d9583645f76386168136066fe528f5156d33d2ec38a79a5",
+    "guide.txt": "7c9b6dbfb83baa70e736218a2c30d63a9f850488730d9c4ddc6c3b97a60518ab",
     "window.png": "85714281cb8f3970c5ea823841c0e32114a61f80ac3c5118f0c5c6db7f4c0fcd",
     "dragon-girl.webp": "f48873d9156b5d3bd72da29b44ca7459ff1b96929e5e4545f38cf403d8f46bc9",
     "art-license.txt": "afd15dda77e4b58fa78fd6086309c416eb2a0145c2f7b5f46e75200588868ac3",
@@ -35,6 +35,7 @@
     "sunroom-lily-note.ttf": "b65c8f07c7ab87e7d3240798c7d04f1a848dcafaef2caf4c2f7d44d8b95b7b6a",
     "sunroom-horn-pudding.ttf": "d46292fe596dc7afb9a34b0fe1d84e74ba0dc72fd537cc1d5ba0a8c0cc24c05a",
     "sunroom-cloud-supplement.woff2": "bdfb82c59e5b56b4baf28ededa938cea25459c7a50ae31ed23352550415b7f6d",
-    "LICENSE": "de73e325f8a8210d12b248b60063069861ca8be32632d9cc2386949ca98aea9d"
+    "LICENSE": "de73e325f8a8210d12b248b60063069861ca8be32632d9cc2386949ca98aea9d",
+    "whisperconnect.py": "35748277700ab32d97d8003026373582da1c5b6381da8edf7d49662329669efc"
   }
 }
