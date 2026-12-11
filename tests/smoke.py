@@ -73,6 +73,32 @@ window.cancelAnimationFrame=clearTimeout;
  const s=sunroom.state();
  if(!s.painted||!s.composerStyled||s.characterReady||s.environmentReady)throw Error('empty artwork fallback '+JSON.stringify(s));
  if(document.querySelectorAll('[data-sun-decor]').length!==1)throw Error('duplicate decor');
+ const composerBox=document.querySelector('[data-composer-surface-variant]');
+ const inputBox=composerBox.querySelector('[contenteditable]');
+ const mini=document.querySelector('[data-sun-mini-girl]');
+ mini.style.transition='none';
+ const boxRect=composerBox.getBoundingClientRect(),spriteWidth=mini.getBoundingClientRect().width;
+ const start=boxRect.left+3,travel=boxRect.width-spriteWidth-6;
+ const step=()=>new Promise(requestAnimationFrame);
+ const miniLeft=()=>mini.getBoundingClientRect().left;
+ function movePointer(x){inputBox.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:x}))}
+ function checkPosition(expected){if(Math.abs(miniLeft()-expected)>1)throw Error('mini position '+miniLeft()+' expected '+expected)}
+ movePointer(boxRect.right);await step();checkPosition(start+travel);
+ inputBox.focus();
+ document.getSelection().collapse(inputBox.firstChild,0);
+ document.dispatchEvent(new Event('selectionchange'));await step();checkPosition(start);
+ document.getSelection().collapse(inputBox.firstChild,inputBox.firstChild.length);
+ inputBox.dispatchEvent(new Event('input',{bubbles:true}));await step();
+ if(miniLeft()<=start)throw Error('mini did not follow the typing caret');
+ let rev=2;
+ for(const [mode,percent] of [['left',0],['center',50],['right',100],['manual',32]]){
+  sunroom.fonts({miniDragonPosition:mode,miniDragonPercent:32},false,rev++,null);
+  movePointer(boxRect.right);inputBox.dispatchEvent(new Event('input',{bubbles:true}));
+  await step();checkPosition(start+travel*percent/100);
+ }
+ sunroom.fonts({miniDragonPosition:'follow'},false,rev++,null);
+ movePointer(boxRect.left);await step();checkPosition(start);
+ inputBox.blur();
  const footerFade=document.querySelector('#footer-fade'),footerFill=document.querySelector('#footer-fill');
  const footer=document.querySelector('.footer-A8ZvKV');
  if(getComputedStyle(footerFade).backgroundImage!=='none'||getComputedStyle(footerFill).backgroundColor!=='rgba(0, 0, 0, 0)')

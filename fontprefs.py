@@ -8,7 +8,7 @@ import tempfile
 
 DEFAULT = dict(version=1, ui='', body='', code='', size=None, leading=None,
                iconStyle='sunroom', backgroundLevel='standard', inputFeedback=False, miniDragon=True,
-               miniDragonPosition='center', miniDragonPercent=50, characterMotion=True,
+               miniDragonPosition='follow', miniDragonPercent=50, characterMotion=True,
                environmentMotion=True, windStrength=75, interaction=True, followPointer=False, scene="auto", scenePalette=False, whisperMode="off", whisperWorking=False, whisperClosing=True, whisperActivity="natural")
 OPTIONAL = ('miniDragon', 'miniDragonPosition', 'miniDragonPercent', 'iconStyle', 'backgroundLevel', 'inputFeedback',
             'characterMotion', 'environmentMotion', 'windStrength', 'interaction', 'followPointer', 'scene',
@@ -81,7 +81,7 @@ def validate(data):
             or type(data.get('windStrength', 75)) is not int
             or data.get('windStrength', 75) not in (0, 45, 75, 100)
             or type(data.get('miniDragon', True)) is not bool
-            or data.get('miniDragonPosition', DEFAULT['miniDragonPosition']) not in ('left','center','right','manual')
+            or data.get('miniDragonPosition', DEFAULT['miniDragonPosition']) not in ('follow','left','center','right','manual')
             or type(data.get('miniDragonPercent', DEFAULT['miniDragonPercent'])) is not int
             or not 0 <= data.get('miniDragonPercent', DEFAULT['miniDragonPercent']) <= 100
             or type(data.get('characterMotion', True)) is not bool

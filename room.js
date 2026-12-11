@@ -128,18 +128,46 @@
  }
  const mini=document.createElement('img');
  mini.src=options.mascot;mini.alt='';mini.draggable=false;mini.setAttribute('aria-hidden','true');mini.dataset.sunMiniGirl='';
- let miniOn=options.defaults.miniDragon,miniPercent=options.defaults.miniDragonPercent,miniFrame=0;
+ let miniOn=options.defaults.miniDragon,miniMode=options.defaults.miniDragonPosition;
+ let miniPercent=options.defaults.miniDragonPercent,pointerX=null,miniFrame=0;
+ function caretX(){
+  const selection=document.getSelection();
+  if(!editor||!selection?.rangeCount||!editor.contains(selection.focusNode))return null;
+  if(editor.matches('textarea')){
+   if(!editor.createValueRange)return null;
+   const offset=editor.selectionDirection==='backward'?editor.selectionStart:editor.selectionEnd;
+   return editor.createValueRange(offset,offset).getClientRects()[0]?.left;
+  }
+  const range=document.createRange();
+  range.setStart(selection.focusNode,selection.focusOffset);range.collapse(true);
+  return range.getClientRects()[0]?.left??editor.getBoundingClientRect().left;
+ }
  function positionMini(){
   miniFrame=0;
   if(!miniOn||!valid||!compose?.isConnected||document.hidden||document.querySelector('dialog[open],[aria-modal=true]')||fonts.state().editing){mini.remove();return}
   const rect=compose.getBoundingClientRect(),width=rect.width<400?42:52;
   if(rect.width<100||rect.top<42||rect.top>innerHeight||rect.right<=0||rect.left>=innerWidth){mini.remove();return}
   if(!mini.isConnected)document.body.append(mini);
-  const left=rect.left+3+(rect.width-width-6)*miniPercent/100;
+  const start=rect.left+3,end=rect.right-width-3;
+  let left=start+(end-start)*miniPercent/100;
+  if(miniMode==='follow'){
+   const x=pointerX??caretX()??(rect.left+rect.width/2);
+   left=Math.max(start,Math.min(end,x-width/2));
+  }
   mini.style.width=width+'px';mini.style.left=Math.round(left)+'px';mini.style.top=Math.round(rect.top+5)+'px'
  }
  function queueMini(){if(!document.hidden&&(miniOn||mini.isConnected)&&!miniFrame)miniFrame=requestAnimationFrame(positionMini)}
  const miniEvents=new AbortController(),miniListen={capture:true,passive:true,signal:miniEvents.signal};
+ function trackPointer(e){
+  if(miniOn&&miniMode==='follow'&&compose?.contains(e.target)){pointerX=e.clientX;queueMini()}
+ }
+ function trackCaret(){
+  if(!miniOn||miniMode!=='follow'||!editor?.contains(document.activeElement))return;
+  pointerX=null;queueMini()
+ }
+ document.addEventListener('pointermove',trackPointer,miniListen);
+ document.addEventListener('selectionchange',trackCaret,miniListen);
+ document.addEventListener('input',trackCaret,miniListen);
  document.addEventListener('scroll',queueMini,miniListen);
  window.addEventListener('resize',queueMini,miniListen);
  function useEditor(next){
@@ -147,7 +175,7 @@
   editor?.removeEventListener('input',input);
   editor?.removeEventListener('compositionstart',startComposition);
   editor?.removeEventListener('compositionend',endComposition);
-  clearGlow();composing=false;editor=next;queueMini();
+  clearGlow();composing=false;editor=next;pointerX=null;queueMini();
   editor?.addEventListener('input',input,{passive:true});
   editor?.addEventListener('compositionstart',startComposition,{passive:true});
   editor?.addEventListener('compositionend',endComposition,{passive:true});
@@ -420,7 +448,9 @@
  });
  const fonts=createFonts({...options,onWhisper:whispers.set,onIconStyle:icons.setMode,previewScene,onRoomStyle(level,feedback,enabled,environment,strength,interactive,follow,choice,palette,showMini,miniPosition,manualPercent){
   miniOn=showMini;
-  miniPercent=miniPosition==='manual'?manualPercent:{left:0,center:50,right:100}[miniPosition];
+  if(miniMode!==miniPosition)pointerX=null;
+  miniMode=miniPosition;
+  miniPercent=miniPosition==='manual'?manualPercent:({left:0,right:100}[miniPosition]??50);
   sceneChoice=choice||'auto';linked=palette;
   ready=true;
   if(interaction!==interactive||characterMotion!==enabled)clearState();
