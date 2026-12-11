@@ -31,6 +31,7 @@
  overflow:hidden;contain:strict;user-select:none;border-radius:inherit
 }
 [data-sun-wallpaper]{z-index:0!important}
+[data-app-shell-main-surface] > [data-sun-wallpaper]{z-index:-1!important}
 [data-app-shell-surface-backing]:has(> [data-sun-wallpaper]){
  background:transparent!important
 }

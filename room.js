@@ -207,9 +207,9 @@
   if(backing!==main){
    const r=backing.getBoundingClientRect(),pane=main.getBoundingClientRect(),zoom=r.width/backing.clientWidth;
    if(!Number.isFinite(zoom)||zoom<=0)return;
-   const frame=backing.closest('[data-app-shell-frame][data-app-shell-application-menu-bar=true]');
-   const rail=frame?.querySelector('[data-app-navigation-rail]');
-   const top=rail?.checkVisibility({visibilityProperty:true})?Math.max(0,rail.getBoundingClientRect().top-r.top):0;
+   const frame=backing.hasAttribute('data-app-shell-surface-backing')&&backing.closest('[data-app-shell-frame][data-app-shell-application-menu-bar=true]');
+   const rail=frame&&frame.querySelector('[data-app-navigation-rail]');
+   const top=rail&&rail.checkVisibility({visibilityProperty:true})?Math.max(0,rail.getBoundingClientRect().top-r.top):0;
    const inset=[top,Math.max(0,r.right-pane.right),Math.max(0,r.bottom-pane.bottom),Math.max(0,pane.left-r.left)]
     .map(offset=>offset/zoom+'px').join(' ');
    if(stage.style.getPropertyValue('--sun-wallpaper-inset')!==inset)stage.style.setProperty('--sun-wallpaper-inset',inset);
@@ -303,17 +303,22 @@
   watch(responsive()&&followPointer?host:null);
   // Share the backing with the titlebar and align its top with the navigation rail.
   const backing=workspace?.querySelector(':scope > [data-app-shell-surface-backing]');
-  const shared=backing&&!host.closest('[data-app-shell-workspace-layout=split]');
-  const toolbar=shared&&
+  const split=host?.closest('[data-app-shell-workspace-layout=split]');
+  // The new-chat scroller starts below the titlebar. Paint inside its owning
+  // main surface, clipped to this column even when the right panel is open.
+  const homeSurface=split&&host.matches('[class~="[container-name:home-main-content]"]')
+   ?split.closest('[data-app-shell-main-surface]'):null;
+  const shared=homeSurface||(backing&&!split?backing:null);
+  const toolbar=shared&&workspace&&
    [...workspace.querySelectorAll('[data-app-shell-main-titlebar]')].find(el=>shown(el)&&inView(el));
-  const stageHost=shared?backing:host;
+  const stageHost=shared||host;
   if(host!==main||stageHost!==stage.parentElement){
    bind(host);size.disconnect();stage.remove();main=host;suspendClock();
    layoutKey='';
    stage.style.removeProperty('--sun-wallpaper-inset');
    if(stageHost){
     stageHost.prepend(stage);size.observe(host);
-    if(shared)size.observe(backing)
+    if(shared)size.observe(shared)
    }
   }
   icons.use(host,box);
@@ -338,7 +343,7 @@
    mark(stage,'data-sun-wallpaper');
    mark(stage,'data-sun-background',backgroundLevel);
    mark(toolbar,'data-sun-wallpaper-toolbar');
-   for(let pane=host;pane&&pane!==workspace;pane=pane.parentElement)mark(pane,'data-sun-wallpaper-path');
+   for(let pane=host;pane&&pane!==(homeSurface||workspace);pane=pane.parentElement)mark(pane,'data-sun-wallpaper-path');
   }
   if(host.hasAttribute('data-sun-pos')||getComputedStyle(host).position==='static')mark(host,'data-sun-pos');
   mark(box,'data-sun-composer');

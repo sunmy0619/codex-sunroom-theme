@@ -163,6 +163,25 @@ window.cancelAnimationFrame=clearTimeout;
  document.dispatchEvent(new Event('visibilitychange'));
  checkSharedBackground(chat);
  if(getComputedStyle(toolbar).backgroundImage!=='none')throw Error('dark mist leaked into light toolbar');
+ // The new-chat scroller lives below the titlebar inside a split main surface.
+ const mainSurface=document.createElement('main'),split=document.createElement('div');
+ mainSurface.dataset.appShellMainSurface='default';
+ mainSurface.style.cssText='position:absolute;inset:8px 0 0;width:auto;height:auto;isolation:isolate';
+ split.dataset.appShellWorkspaceLayout='split';split.style.cssText='position:absolute;inset:46px 180px 0 0';
+ chat.replaceWith(mainSurface);mainSurface.append(split);split.append(chat);
+ chat.classList.add('[container-name:home-main-content]');chat.style.inset='0';
+ for(const theme of ['dark','light']){
+  document.documentElement.setAttribute('data-theme',theme);
+  document.dispatchEvent(new Event('visibilitychange'));
+  const canvas=stage.getBoundingClientRect(),pane=chat.getBoundingClientRect();
+  if(stage.parentElement!==mainSurface||Math.abs(canvas.top-mainSurface.getBoundingClientRect().top)>1||
+     Math.abs(canvas.right-pane.right)>1||pane.top-canvas.top<45)throw Error('new-chat header or split bounds');
+  checkSharedBackground(chat);
+ }
+ // An ordinary split chat still owns its own background.
+ chat.classList.remove('[container-name:home-main-content]');
+ document.dispatchEvent(new Event('visibilitychange'));
+ if(stage.parentElement!==chat||chat.hasAttribute('data-sun-wallpaper-path'))throw Error('split wallpaper leaked');
  sessionStorage.clear();sunroom.stop();
  if(document.querySelector('[data-sun-decor],[data-sun-active],[data-sun-mini-girl]'))throw Error('theme residue');
  if(getComputedStyle(footerFade).backgroundImage==='none'||getComputedStyle(footerFill).backgroundColor!=='rgb(255, 255, 255)')
