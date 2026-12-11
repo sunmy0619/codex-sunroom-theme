@@ -39,7 +39,7 @@
  <label class="check"><input id="follow-pointer" type="checkbox">鼠标视线跟随</label>
  <label class="check"><input id="mini-dragon" type="checkbox">输入框小龙娘</label>
  <div class="mini-dragon-position">
- <label>小龙娘位置<select id="mini-dragon-position"><option value="left">固定靠左</option><option value="center">固定居中</option><option value="right">固定靠右</option><option value="manual">手动调节</option></select></label>
+ <label>小龙娘位置<select id="mini-dragon-position"><option value="follow">跟随光标</option><option value="left">固定靠左</option><option value="center">固定居中</option><option value="right">固定靠右</option><option value="manual">手动调节</option></select></label>
  <label hidden>水平位置 <output id="mini-dragon-value" for="mini-dragon-percent"></output><input id="mini-dragon-percent" type="range" min="0" max="100" step="1" aria-label="水平位置"></label>
  </div>
  <button id="reset-room" type="button">恢复画面默认</button>
@@ -459,7 +459,7 @@
     (data.windStrength===undefined||[0,45,75,100].includes(data.windStrength))&&
     (data.characterMotion===undefined||typeof data.characterMotion==='boolean')&&
     (data.miniDragon===undefined||typeof data.miniDragon==='boolean')&&
-     (data.miniDragonPosition===undefined||['left','center','right','manual'].includes(data.miniDragonPosition))&&
+     (data.miniDragonPosition===undefined||['follow','left','center','right','manual'].includes(data.miniDragonPosition))&&
      (data.miniDragonPercent===undefined||Number.isInteger(data.miniDragonPercent)&&data.miniDragonPercent>=0&&data.miniDragonPercent<=100)&&
     (data.inputFeedback===undefined||typeof data.inputFeedback==='boolean'))receive(data,false,1,null);
   }catch{warning=true}
