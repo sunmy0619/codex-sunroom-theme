@@ -509,7 +509,7 @@
   b.setAttribute('aria-label','查看本轮悄悄话');entry.before(b);return b;
  }
  function placeHidden(){return dlg.open||host.dataset.place==='appearance'}
- return {anchor:whisperAnchor,whisperEntry,chatPolicy,lily:()=>{ensure(document,'SunroomLilyNote');ensure(document,'SunroomCloudRound')},sync,receive,state:()=>({revision,editing:dlg.open,saveFonts:pending,whisperBaseRevision,muteRequest,
+ return {isEditing:()=>dlg.open,anchor:whisperAnchor,whisperEntry,chatPolicy,lily:()=>{ensure(document,'SunroomLilyNote');ensure(document,'SunroomCloudRound')},sync,receive,state:()=>({revision,editing:dlg.open,saveFonts:pending,whisperBaseRevision,muteRequest,
   settingsSlot:host.isConnected&&entry.getClientRects().length?host.dataset.place:'none'}),
   stop(){stopped=true;for(const face of loaded.get(document)?.values()||[])if(face)document.fonts.delete(face);clearTimeout(timeout);panel.removeEventListener('keydown',shortcut,true);close();host.remove();sheet.remove()}};
 })

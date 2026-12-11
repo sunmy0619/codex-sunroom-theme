@@ -191,23 +191,41 @@
   }
   return [];
  }
- function render(el){
-  const kind=identity(el), current=shown.get(el);
-  if(!kind||!symbols.has(kind)||!visible(el)){
-   remove(el);
-   return;
+ // Measure all native slots before inserting SVGs. Interleaving reads and
+ // writes forces repeated layout when a long thread mounts its action buttons.
+ const pending=new Set();
+ const nearby=new IntersectionObserver(entries=>{
+  const ready=[];
+  for(const entry of entries){
+   if(!entry.isIntersecting||!pending.delete(entry.target))continue;
+   nearby.unobserve(entry.target);
+   ready.push(entry.target);
   }
+  renderAll(ready,true);
+ },{rootMargin:'240px 0px'});
+ function renderAll(items,inView=false){
+  const measured=[];
+  for(const el of items){
+   if(!el.isConnected)continue;
+   if(!inView&&!shown.has(el)&&host?.contains(el)&&el.closest(transcript)&&!composer?.contains(el)){
+    if(!pending.has(el)){pending.add(el);nearby.observe(el)}
+    continue;
+   }
+   const kind=identity(el);
+   const natives=kind&&symbols.has(kind)&&visible(el)?slots(el,kind):[];
+   measured.push({el,kind,natives,opening:kind==='sidebar'&&direction(el)});
+  }
+  for(const item of measured)render(item);
+ }
+ function render({el,kind,natives,opening}){
+  const current=shown.get(el);
+  if(!natives.length){remove(el);return}
   // Cloned or restored app markup can contain copies of our SVG. Reuse only
   // nodes owned by this instance.
   for(const glyph of el.querySelectorAll('[data-sun-icon]')){
    if(glyph.closest(control)!==el||current?.parts.some(part=>part.glyph===glyph))continue;
    glyph.parentElement.removeAttribute('data-sun-icon-original');
    glyph.remove();
-  }
-  const natives=slots(el,kind);
-  if(!natives.length){
-   remove(el);
-   return;
   }
   if(current?.kind!==kind||current.parts.length!==natives.length||
    natives.some((n,i)=>current.parts[i].native!==n||!n.contains(current.parts[i].glyph))){
@@ -234,7 +252,6 @@
    shown.set(el,{parts,kind});
   }
   if(kind==='sidebar'){
-   const opening=direction(el);
    for(const {glyph} of shown.get(el).parts)glyph.toggleAttribute('data-sun-icon-open',opening);
   }
   for(const {native} of shown.get(el).parts)native.setAttribute('data-sun-icon-original','');
@@ -251,6 +268,11 @@
   for(const r of records){
    const el=r.target;
    if(el.closest('[data-sun-icon]'))continue;
+   // Our own SVG insertions have already been processed. Native replacements
+   // and removals still need reconciliation.
+   if(r.type==='childList'&&!r.removedNodes.length&&r.addedNodes.length&&
+      [...r.addedNodes].every(n=>n instanceof Element&&n.hasAttribute('data-sun-icon')&&
+       shown.get(el.closest(control))?.parts.some(part=>part.glyph===n)))continue;
    const owner=el.closest(control);
    if(owner)items.add(owner);
    if(r.type==='childList'){
@@ -258,11 +280,14 @@
     removed||=[...r.removedNodes].some(n=>n instanceof Element&&!n.hasAttribute('data-sun-icon'));
    }else if(!owner)collect(el,items);
   }
-  if(removed)for(const el of shown.keys())if(!el.isConnected)remove(el);
-  for(const el of items)if(el.isConnected)render(el);
+  if(removed){
+   for(const el of shown.keys())if(!el.isConnected)remove(el);
+   for(const el of pending)if(!el.isConnected){nearby.unobserve(el);pending.delete(el)}
+  }
+  renderAll(items);
  });
  function refresh(){
-  observer.disconnect();
+  observer.disconnect();nearby.disconnect();pending.clear();
   for(const el of shown.keys())remove(el);
   for(const node of document.querySelectorAll('[data-sun-icon],[data-sun-icon-original],[data-sun-icon-control]')){
    if(node.hasAttribute('data-sun-icon'))node.remove();
@@ -278,7 +303,7 @@
   for(const node of host.querySelectorAll('[aria-label],[title],[data-tooltip]')){
    if(node.matches(control)&&node.closest(transcript))items.add(node);
   }
-  for(const el of items)render(el);
+  renderAll(items);
   observer.observe(document.body,{subtree:true,childList:true,attributes:true,
    attributeFilter:['aria-label','aria-labelledby','aria-expanded','aria-pressed','aria-busy','aria-hidden','title','data-tooltip','hidden','inert','data-sidebar-destination',
     'data-sidebar-project-mode','data-sidebar-project-expandable','data-custom-icon','data-avatar','data-brand-icon','data-turn-action-width','data-dictation-button','data-composer-voice-start','data-composer-navigation-target','data-dictation-view','data-dictation-restoring','data-dictation-recording-controls']});
