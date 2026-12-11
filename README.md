@@ -6,7 +6,7 @@
 
 <p align="center"><strong><a href="https://www.bilibili.com/video/BV1TiCBzLEN2/">▶ 在 B 站观看宣传片</a></strong></p>
 
-<p align="center"><a href="#窗边预览">看预览</a>　·　<a href="https://github.com/sunmy0619/codex-sunroom-theme/releases">下载</a>　·　<a href="#安装与恢复">安装与恢复</a>　·　<a href="#english">English</a></p>
+<p align="center"><a href="#窗边预览">看预览</a>　·　<a href="https://github.com/sunmy0619/codex-sunroom-theme/releases">下载</a>　·　<a href="#安装与恢复">安装与恢复</a>　·　<a href="CHANGELOG.md">更新日志</a>　·　<a href="#english">English</a></p>
 
 ## 窗边预览
 
