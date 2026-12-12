@@ -335,16 +335,16 @@ def main():
             folder.parent.mkdir(parents=True, exist_ok=True)
         desktop = Path.home() / 'Desktop'
     else:
+        if action in ('check', 'install'):
+            from launch import client
+            spec = client()
+            if not Path(sys.executable).with_name('pythonw.exe').is_file():
+                parser.error('找不到同版本 pythonw.exe')
+            print('已识别微软商店 Codex。相关进程数', spec['running'])
+            if action == 'check':
+                return
         folder = Path(os.environ['LOCALAPPDATA']) / 'SunroomCandidate'
         desktop = Path(powershell("[Environment]::GetFolderPath('DesktopDirectory')"))
-    if not MAC and action in ('check', 'install'):
-        from launch import client
-        spec = client()
-        if not Path(sys.executable).with_name('pythonw.exe').is_file():
-            parser.error('找不到同版本 pythonw.exe')
-        print('已识别微软商店 Codex。相关进程数', spec['running'])
-        if action == 'check':
-            return
     setup = Installation(folder, desktop)
     if action in ('install', 'rollback'):
         getattr(setup, action)()

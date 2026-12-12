@@ -1,0 +1,58 @@
+晴空之室 · Sunroom    /    Mac 试用指南
+────────────────────────────────────────
+
+谢谢你来试住。这个版本给 Mac 上的 Codex 加了窗景、小龙娘、字体和上下文圆环。
+测试范围是 Apple 芯片的 Mac。Intel Mac 尚未验证。悄悄话暂未开放。
+
+第一次安装
+
+1. 先把 OpenAI 官方新版 ChatGPT 或 Codex 放进「应用程序」，正常打开一次，
+   确认能进入 Codex。保存手头工作，再按 ⌘Q 完全退出应用。
+   官方下载入口    https://learn.chatgpt.com/docs/app
+
+2. 需要 Python 3.11 或更新版本。按 ⌘空格，搜索「终端」并打开，输入
+   python3 --version
+   如果没安装，或显示的版本太低，请先从下方官网下载 macOS 安装包。
+   https://www.python.org/downloads/macos/
+   安装后重新打开终端。晴空之室不需要额外安装 Python 库。
+
+3. 解压 ZIP。回到终端，输入下面的内容，在末尾再按一次空格。
+   python3 -B
+   把解压文件夹内 Sunroom 文件夹中的 manage.py 拖到终端，再按一次空格，
+   输入 install，按回车。整条命令类似下面这样，文件路径由拖放自动填写。
+   python3 -B /你的解压位置/Sunroom/manage.py install
+
+4. 看到「完成 install」后，双击桌面的「晴空之室.command」。
+   出现「晴空之室正在启动」后就可以关闭终端窗口。打开 Codex 内的本地聊天。
+   下次只需双击桌面入口。请保留解压文件夹，方便卸载。
+
+可以帮忙试这几件事吗？
+
+□ 打开一条有回复的本地聊天，看看窗景和小龙娘是否出现，输入、发送能否正常使用。
+□ 切换两条聊天，看看圆环是否跟着更新。悬停查看说明，新聊天可能还没有读数。
+□ 打开「晴空之室设置」，预览小龙娘动作，试试字体和背景浓度，点「保存」。
+□ 按 ⌘Q 完全退出，再从桌面入口打开，检查刚才的设置是否保留。
+
+想换回原版，或者遇到问题
+
+按 ⌘Q 退出，用官方图标重新打开即可。卸载时重复第 3 步，把 install 换成
+uninstall。卸载保留自选图片和设置。主题文件放在用户目录下的
+Library/Application Support/Sunroom，单独启动，官方应用保持原样。
+
+如果提示找不到应用，请确认它已放到「应用程序」而且支持 Codex。
+如果提示应用仍在运行，关掉窗口后还需要按 ⌘Q。签名验证失败请停止并反馈。
+桌面入口需要终端能够写入桌面。无需修改系统安全设置。
+
+反馈时只需提供 Mac 芯片、系统与应用版本、在哪一步遇到问题、屏幕上的报错。
+请遮住账号、用户名、文件路径和聊天内容。无需发送聊天日志或配置目录。
+
+上下文圆环根据本机 Codex 会话用量记录计算。要停用读取，可到
+「房间 → 上下文占用」选择「关闭」并保存。测试包不含官方客户端或账号信息。
+
+Mac preview  /  Quick start
+Use the official desktop app with Codex in Applications and Python 3.11+.
+Save work and quit with ⌘Q. In Terminal, type python3 -B followed by a space,
+drag Sunroom/manage.py into the window, add a space and install, then press Return.
+Open 晴空之室.command on the Desktop and select Codex. To go back, quit and
+use the original app. Replace install with uninstall to remove Sunroom.
+Preferences and personal artwork are kept. Whispers are unavailable in this preview.

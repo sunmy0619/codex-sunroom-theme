@@ -3,7 +3,8 @@
 | 内容 | 来源与交付 |
 | --- | --- |
 | Windows、微软商店版 Codex、Edge | 分别由 Microsoft、OpenAI、Microsoft 提供。安装或验证需要自行取得这些产品。 |
-| Python | Python Software Foundation 提供。项目使用其标准库及 Windows 自带接口。 |
+| macOS、Mac 版 ChatGPT、Chrome | 分别由 Apple、OpenAI、Google 提供。Mac 试用包不含这些软件，Chrome 仅用于开发时的模拟界面测试。 |
+| Python | Python Software Foundation 提供。项目使用其标准库以及系统自带接口。 |
 | 晴空原创字体 | 云朵圆体、铃兰手札与龙角布丁是本项目原创字样，随主题提供。见[字体来源与许可](sunroom-fonts-notice.txt)。 |
 | 资源圆体补字 | Cloud Companion CN 源自 Resource Han Rounded CN Regular v0.990，按 SIL OFL 1.1 分发。上游版权、改名和修改说明随[补字许可](cloud-supplement-ofl.txt)一起提供。 |
 | 本项目图标 | `icons.svg` 是晴空之室的图标素材，`icons.js` 是主题应用图标的代码。 |

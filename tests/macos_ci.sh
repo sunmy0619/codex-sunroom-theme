@@ -9,6 +9,13 @@ python3 -B tests/startup_check.py
 python3 -B tests/install_check.py
 python3 -B tests/macos_check.py
 python3 -B tests/smoke.py --edge '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+python3 -B tools/package_macos.py "$scratch"
+archives=("$scratch"/Sunroom-Mac-*.zip)
+[[ ${#archives[@]} = 1 ]]
+/usr/bin/ditto -x -k "${archives[0]}" "$scratch/unpacked"
+preview=("$scratch/unpacked/"Sunroom-Mac-*)
+test -f "${preview[0]}/先读我.txt"
+cd "${preview[0]}/Sunroom"
 mount="$scratch/installer"
 mkdir "$mount"
 trap 'hdiutil detach "$mount" -quiet || true' EXIT
@@ -57,7 +64,9 @@ try:
             break
         time.sleep(.5)
     assert not (pipe.profile / 'DevToolsActivePort').exists()
-    print('PASS macOS desktop: theme loaded in empty profile via private pipe')
+    assert any(result.get('characterReady') and result.get('environmentReady')
+               for result in results if isinstance(result, dict))
+    print('PASS macOS desktop: CSS, character and environment loaded via private pipe')
 finally:
     if room:
         room.close_chats()
@@ -65,7 +74,7 @@ finally:
     pipe.close()
 PY
 python3 -I -B start.py --check
-cd - >/dev/null
+cd "${preview[0]}/Sunroom"
 python3 -B manage.py uninstall
 test ! -e "$HOME/Desktop/晴空之室.command"
 test ! -e "$installed/start.py"

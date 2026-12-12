@@ -5,6 +5,7 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -53,6 +54,16 @@ class MacPreview(unittest.TestCase):
         entry = self.folder / 'test.command'
         entry.write_bytes(macos.shortcut(self.folder))
         subprocess.run(['/bin/sh', '-n', entry], check=True)
+        entry.chmod(0o700)
+        (self.folder / 'start.py').write_text(
+            "from pathlib import Path\nPath(__file__).with_name('opened').touch()\n", encoding='utf8')
+        subprocess.run([entry], check=True, timeout=5, capture_output=True)
+        opened = self.folder / 'opened'
+        for _ in range(50):
+            if opened.exists():
+                break
+            time.sleep(.1)
+        self.assertTrue(opened.exists(), 'desktop command failed to start Python')
         with macos.exclusive(self.folder):
             with self.assertRaises(ValueError), macos.exclusive(self.folder):
                 self.fail('second launch succeeded')
