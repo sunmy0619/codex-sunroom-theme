@@ -1,0 +1,25 @@
+name: Sunroom macOS preview
+on:
+  push:
+    branches: ['feature/macos-v0.3']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Identify the test environment
+        run: sw_vers && uname -m && python3 --version
+      - name: Run macOS checks
+        run: bash tests/macos_ci.sh
