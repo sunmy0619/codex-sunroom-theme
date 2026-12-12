@@ -1,0 +1,21 @@
+#travel,#figure,.pose{position:absolute;inset:0;transform-origin:50% 96%}
+#travel{transition:transform .26s ease-out}#travel.striding{transition:none}
+.pose{opacity:0;transition:opacity 150ms ease-in-out;display:flex;align-items:flex-end;justify-content:center}
+.pose.active{opacity:1}
+.pose img{width:92%;height:auto;display:block;transform-origin:50% 96%}
+.pose[data-pose=rest] img{width:100%}
+.cel{width:100%;height:100%;margin-bottom:3px;background-size:300% 200%;background-repeat:no-repeat}
+.pose[data-pose=wave] img{width:90%}
+.pose[data-pose=wave] .palm{position:absolute;bottom:0;left:5%;clip-path:polygon(5% 51%,13% 47%,26% 53%,31% 66%,20% 74%,5% 71%);transform-origin:21% 65%}
+.pose[data-pose=wave] .body{clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 71%,20% 74%,31% 66%,26% 53%,13% 47%,5% 51%,0 52%)}
+.pose[data-pose=wave].active .palm{animation:wave 1.05s ease-in-out both}
+.pose[data-pose=sleep].active img{animation:breathe 2.9s .38s ease-in-out infinite}
+.snore{position:absolute;left:55%;bottom:72%;width:0;height:0;pointer-events:none;color:#65568a;font:italic 650 calc(var(--pet-width,52px)*.21)/1 "Segoe UI",sans-serif;text-shadow:0 0 2px #fff}
+.snore span{position:absolute;bottom:0;left:0;opacity:0}
+.pose.active .snore span{animation:snore-rise 2.9s ease-out infinite}
+.pose.active .snore span:nth-child(2){animation-delay:.65s}
+.pose.active .snore span:nth-child(3){animation-delay:1.3s}
+@keyframes snore-rise{0%{opacity:0;transform:translate(0,0) scale(.72)}18%{opacity:.88}72%{opacity:.72}100%{opacity:0;transform:translate(1.22em,-1.45em) scale(1.06)}}
+@keyframes wave{0%,100%{transform:rotate(0)}20%,64%{transform:rotate(-10deg)}42%,82%{transform:rotate(11deg)}}
+@keyframes breathe{50%{transform:scale(1.015,.965)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.pose.active .snore span{opacity:.8}.snore span:nth-child(2){transform:translate(.55em,-.25em)}.snore span:nth-child(3){transform:translate(1.1em,-.55em)}}

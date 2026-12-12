@@ -25,10 +25,12 @@ GPT Dot 也给自己设计了一套小白龙头像和动作。[看她挥手、�
 
 ## 窗边可以做什么
 
-- **她会看过来**　在「房间」里打开「鼠标视线跟随」，窗边的小龙娘会跟着鼠标看。
-- **输入框边的小伙伴**　小龙娘默认跟随输入框内的鼠标和打字光标。在「房间」里也可以将她固定靠左、居中、靠右，或用滑杆选定位置，也可以单独关掉。
+- **当前聊天的上下文占用**　输入框旁的圆环显示已用百分比。想常看剩余量，可以在「房间」里选「详细」，也能关闭。[读数说明](docs/guide.md#查看当前聊天的上下文占用)
+- **中英文设置**　在设置顶部切换语言，或跟随 Codex。
+- **她会看过来**　在「小龙娘」里打开「鼠标视线跟随」，窗边的小龙娘会跟着鼠标看。
+- **输入框边的小伙伴**　小龙娘默认跟随输入框内的鼠标和打字光标。在「小龙娘」里可以预览挥手、散步、跳起转圈、打盹和伸懒腰，也可以将她固定靠左、居中、靠右，或用滑杆选定位置，也可以单独关掉。
 - **龙角边的思考圆环**　Codex 正在生成回复时，龙角旁会亮起一个小圆环。
-- **四个时段的窗景**　晨曦、白昼、暮色和星夜可随本机时间切换，也能固定在喜欢的时段。背景浓淡可调，还可以只留底色。
+- **四个时段的窗景**　晨曦、白昼、暮色和星夜可随本机时间切换，也能固定在喜欢的时段。背景不透明度可在 0–100% 之间调节，还可以只留底色。
 - **把字调舒服**　「字体」页内置云朵圆体、铃兰手札和龙角布丁，也可选本机字体。云朵圆体配合开放补字覆盖 GB 2312 全部 6763 个汉字。图标可以切回原生样式。[字体来源与许可](sunroom-fonts-notice.txt)
 - **偶尔留一句悄悄话**　在本地项目聊天的「晴空之室设置 → 悄悄话」开启并保存后，点「连接并测试」。首次接入按提示审阅收尾钩子并重开，接着就能在当前聊天试一条真实收尾气泡。[首次连接与排查](docs/guide.md#在一个项目里试收尾悄悄话)
 
@@ -55,7 +57,7 @@ python -B manage.py uninstall
 
 ## English
 
-Sunroom is a cozy theme for the Microsoft Store version of Codex on Windows. It adds a window that changes with the time of day, a little dragon companion, custom icons and fonts, and an optional whisper feature. Download and extract the latest ZIP, quit Codex from the system tray, and run `python -B manage.py install` from the extracted folder. Launch it from the blue-purple cloud shortcut named 「晴空之室」. To remove Sunroom, quit it from the tray and run `python -B manage.py uninstall`. [Releases](https://github.com/sunmy0619/codex-sunroom-theme/releases)
+Sunroom is a cozy theme for the Microsoft Store version of Codex on Windows. It adds a window that changes with the time of day, a little dragon companion, custom icons and fonts, and an optional whisper feature. Switch settings to English at the top of the panel. In Room, adjust background opacity and choose Compact, Detailed or Off for the local chat context meter. Preview five animations in Little Dragon. Download and extract the latest ZIP, quit Codex from the system tray, and run `python -B manage.py install` from the extracted folder. Launch it from the blue-purple cloud shortcut named 「晴空之室」. To remove Sunroom, quit it from the tray and run `python -B manage.py uninstall`. [Releases](https://github.com/sunmy0619/codex-sunroom-theme/releases)
 
 ## 许可证与致谢
 

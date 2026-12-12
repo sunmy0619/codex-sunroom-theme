@@ -60,6 +60,11 @@ def main():
         (folder / STATE).write_bytes(pack(old_state))
         assert prefs.read_bytes() == b'{damaged}' and len(old_shortcut)>64
         legacy = dict(version=1,ui='',body='',code='',size=18,leading=1.7)
+        prefs.write_bytes(pack(dict(legacy, extraPreference=True, backgroundOpacity=48, backgroundLevel='custom')))
+        migrated, warning = fontprefs.read(prefs)
+        assert not warning and migrated['size'] == 18 and migrated['backgroundOpacity'] == 48
+        assert 'extraPreference' not in migrated
+        assert not fontprefs.save(dict(legacy, backgroundOpacity=101), prefs)
         prefs.write_bytes(pack(legacy))
         restored_prefs, warning = fontprefs.read(prefs)
         assert not warning and restored_prefs == {**fontprefs.DEFAULT, **legacy}

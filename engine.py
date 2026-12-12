@@ -1,5 +1,6 @@
 from transport import Pipes
 import fontprefs
+from contextusage import ContextUsage
 import base64,sys,time,json,os
 from pathlib import Path
 from queue import Empty
@@ -63,11 +64,16 @@ def payload(sample=False,*,study=False,private_output=False):
  theme=(here/'fonts.css').read_text('utf-8-sig')
  wings=(here/'wings.js').read_text('utf-8-sig').strip()
  whisper=(here/'whisper.js').read_text('utf-8-sig').strip()
+ pet=(here/'minipet.js').read_text('utf-8-sig').strip()
+ meter=(here/'contextmeter.js').read_text('utf-8-sig').strip()
+ poses={key:'data:image/webp;base64,'+base64.b64encode((here/('mini-'+name+'.webp')).read_bytes()).decode('ascii')
+        for key,name in [('wave','wave'),('sleep','sleep'),('stretch','stretch'),('walk','stroll-cycle'),('jump','turn-cycle')]}
  try:mascot='data:image/webp;base64,'+base64.b64encode((here/'dragon-girl.webp').read_bytes()).decode('ascii')
  except FileNotFoundError:mascot='data:image/png;base64,'+base64.b64encode((here/'mascot.png').read_bytes()).decode('ascii')
  options=dict(mascot=mascot,anchoredArt=anchored,study=study,privateOutput=private_output,originals=local_faces(),families=fontprefs.inventory(),defaults=fontprefs.DEFAULT,sample=sample,css=theme,
               icons=(here/'icons.svg').read_text('utf-8-sig'))
- return js+'('+json.dumps(css)+',"'+img+'",'+panel+','+icons+','+json.dumps(options).replace('<',r'\u003c')+','+whisper+','+companion+','+character+','+environment+','+scenes+','+wings+')'
+ options.update(miniPoses=poses,miniCSS=(here/'minipet.css').read_text('utf-8-sig'))
+ return js+'('+json.dumps(css)+',"'+img+'",'+panel+','+icons+','+json.dumps(options).replace('<',r'\u003c')+','+whisper+','+companion+','+character+','+environment+','+scenes+','+wings+','+pet+','+meter+')'
 def accepted(url):
  u=urlsplit(url)
  return u.scheme=='app' and u.netloc=='-' and u.path not in ('/application-network','/browser')
@@ -79,6 +85,8 @@ class Rooms:
   self.saw_theme_page=False
   self.values,self.warning=fontprefs.read()
   self.revision=1
+  self.context_usage=ContextUsage()
+  self.context_sent={}
   self.whisper_revision=1
   self.greeted=False
   self.chat_relay=None
@@ -88,12 +96,24 @@ class Rooms:
  def start_chats(self):
   self.chat_relay=ChatRelay(here,mute_directory())
  def close_chats(self):
+  self.context_usage.close()
   if self.chat_relay:self.chat_relay.close()
  def chat_mute(self,chat):
   return mute_for(self.chat_relay.mute_folder,chat)
- def sync_chat(self,key,port,result):
-  view=self._output(port,'function(){return this.view()}',[])
-  if not isinstance(view,dict):return
+ def dispatch_context(self,views):
+  # One local read per visible thread, even with two windows on the same chat.
+  if self.values['contextDisplay']=='off':views={}
+  chats={chat for _,chat,_ in views.values()}
+  self.context_usage.retain(chats)
+  usage={chat:self.context_usage.read(chat,timeout=.002) for chat in chats}
+  sent={}
+  for key,(port,chat,epoch) in views.items():
+   packet=(port,chat,epoch,usage[chat])
+   if self.context_sent.get(key)==packet or self._output(port,
+      'function(...args){return this.context(...args)}',[chat,epoch,usage[chat]]) is True:
+    sent[key]=packet
+  self.context_sent=sent
+ def sync_chat(self,key,port,result,view):
   try:
    UUID(view['chat'])
    muted,version=self.chat_mute(view['chat']).read()
@@ -233,6 +253,7 @@ class Rooms:
   for key in list(self.outputs):
    if key not in targets or self.seen.get(key)!=self.outputs[key][0]:self.outputs.pop(key)
   self.chat_views={k:v for k,v in self.chat_views.items() if k in self.outputs}
+  context_views={}
   statuses=[]
   for key,t in targets.items():
    if key not in self.seen:
@@ -255,18 +276,29 @@ class Rooms:
      self.outputs[key]=(session,ctx,handle);result={}
     elif result=='ready':result={}
    if isinstance(result,dict):
-    mute_reply=self.sync_chat(key,self.outputs[key],result) if self.chat_relay and key in self.outputs else None
+    mute_reply=None
+    port=self.outputs.get(key)
+    meter=not starting and self.values['contextDisplay']!='off'
+    if port and (self.chat_relay or meter):
+     view=self._output(port,'function(){return this.view()}',[])
+     if isinstance(view,dict):
+      if meter and view.get('context') and view.get('visible') and view.get('turn') and isinstance(view.get('chat'),str):
+       if view.get('contextPending'):self.context_sent.pop(key,None)
+       context_views[key]=(port,view['chat'],view['epoch'])
+      if self.chat_relay:mute_reply=self.sync_chat(key,port,result,view)
     request=result.pop('saveFonts',None)
     reply=None
     if request is not None:
      reply=mute_reply or self.save_preferences(request,result.get('whisperBaseRevision'))
-    if reply is not None or result.get('revision')!=self.revision:
+    preferences_changed=reply is not None or result.get('revision')!=self.revision
+    if preferences_changed:
      args=json.dumps([self.values,self.warning,self.revision,reply])
      result=self.evaluate(session,ctx,'globalThis.sunroom?.fonts(...'+args+')',stage='同步主题设置')
     # A single startup greeting across tabs and renderer replacements.
     if not self.greeted and result.get('canGreet'):
      self.greeted=bool(self.evaluate(session,ctx,'globalThis.sunroom?.greet()',stage='启动问候'))
    statuses.append(result)
+  self.dispatch_context(context_views)
   if self.chat_relay:self.dispatch_chats()
   return statuses
 def probe():

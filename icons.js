@@ -20,7 +20,7 @@
  const animatedSlot='span.relative.inline-flex.shrink-0[aria-hidden=true]';
  const contrast=matchMedia('(forced-colors: active)');
  const shown=new Map();
- let host,composer,mode='sunroom';
+ let host,composer,sidebarHost,mode='sunroom';
 
  function name(el){
   // Do not dereference arbitrary aria-labelledby targets, transcripts or drafts.
@@ -60,6 +60,7 @@
   if(!host?.isConnected||el.closest(excluded)||el.matches('[aria-busy=true],[data-custom-icon],[data-avatar]')||
    el.querySelector('img,picture,[data-avatar],[data-custom-icon],[data-brand-icon],svg image'))return '';
   const inRail=el.closest(rail);
+  if(!inRail&&el.closest(sidebar)&&!sidebarHost?.contains(el))return '';
   if(inRail&&!el.closest(row))return railIcon(el);
   if(el.querySelector('svg use,svg[role=img]')&&!el.closest(header+',[data-turn-action-width],[data-final-response],[data-turn-response]'))return '';
   if(composer?.contains(el)){
@@ -322,9 +323,9 @@
    }
    return [...kinds].sort();
   },
-  use(nextHost,nextComposer){
-   if(nextHost===host&&nextComposer===composer)return;
-   host=nextHost;composer=nextComposer;refresh();
+  use(nextHost,nextComposer,nextSidebar){
+   if(nextHost===host&&nextComposer===composer&&nextSidebar===sidebarHost)return;
+   host=nextHost;composer=nextComposer;sidebarHost=nextSidebar;refresh();
   },
   setMode(next){if(next!==mode){mode=next;refresh()}},
   stop(){contrast.removeEventListener('change',refresh);host=null;refresh()}

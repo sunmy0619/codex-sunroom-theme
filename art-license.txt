@@ -5,6 +5,7 @@
 
 window.png：晴空之室使用 ChatGPT 图像功能以原角色为基础制作的窗边插画。
 dragon-girl.webp：晴空之室使用 ChatGPT 图像功能以原角色为基础制作的透明背景小龙娘立绘。
+mini-wave.webp、mini-stroll-cycle.webp、mini-turn-cycle.webp、mini-sleep.webp、mini-stretch.webp：输入框小龙娘动作图集。
 上述二创美术文件同样按 CC BY-NC-SA 4.0 国际许可提供。许可仅适用于上述美术文件。
 
 许可摘要：https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans
