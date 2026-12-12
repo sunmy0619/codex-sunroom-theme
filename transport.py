@@ -4,6 +4,16 @@ from pathlib import Path
 class WindowListTimeout(queue.Empty):
  """A read-only window list request exhausted its reply budget."""
 
+def mac_exec(read_fd,write_fd,command):
+ """Map the pipe in a fresh interpreter, never in a threaded parent or preexec_fn."""
+ import fcntl
+ saved=[fcntl.fcntl(fd,fcntl.F_DUPFD,5) for fd in (read_fd,write_fd)]
+ for fd in {read_fd,write_fd}:os.close(fd)
+ for fd,dest in zip(saved,(3,4)):
+  os.dup2(fd,dest,inheritable=True)
+  os.close(fd)
+ os.execv(command[0],command)
+
 class Pipes:
  DEFAULT_REPLY_SECONDS=10
  reply_timeout=DEFAULT_REPLY_SECONDS
@@ -20,19 +30,25 @@ class Pipes:
   try:
    r,self.w=os.pipe();fds.extend((r,self.w))
    self.r,w=os.pipe();fds.extend((self.r,w))
-   os.set_inheritable(r,True);os.set_inheritable(w,True)
-   import msvcrt
-   handles=[msvcrt.get_osfhandle(x) for x in (r,w)]
-   args=[exe,'--remote-debugging-pipe','--remote-debugging-io-pipes='+','.join(map(str,handles))]
-   si=subprocess.STARTUPINFO()
+   args=[str(exe),'--remote-debugging-pipe']
+   if sys.platform=='darwin':
+    args=[sys.executable,'-I','-B','-S',str(Path(__file__).resolve()),'--mac-pipe',str(r),str(w),*args]
+    startup=dict(pass_fds=(r,w))
+   else:
+    import msvcrt
+    os.set_inheritable(r,True);os.set_inheritable(w,True)
+    handles=[msvcrt.get_osfhandle(x) for x in (r,w)]
+    args.append('--remote-debugging-io-pipes='+','.join(map(str,handles)))
+    si=subprocess.STARTUPINFO()
+    si.lpAttributeList={'handle_list':handles}
+    if isolated:si.dwFlags|=subprocess.STARTF_USESHOWWINDOW;si.wShowWindow=subprocess.SW_HIDE
+    startup=dict(startupinfo=si)
    if isolated:
     root=Path(tempfile.mkdtemp(prefix='SunroomProbe-'))
     self.profile=root/'profile';self.profile.mkdir();(root/'home').mkdir()
     env.update(CODEX_ELECTRON_USER_DATA_PATH=str(self.profile),CODEX_HOME=str(root/'home'))
     args.append('--user-data-dir='+str(self.profile))
-    si.dwFlags|=subprocess.STARTF_USESHOWWINDOW;si.wShowWindow=subprocess.SW_HIDE
-   si.lpAttributeList={'handle_list':handles}
-   self.proc=subprocess.Popen(args,env=env,cwd=str(Path(exe).parent),startupinfo=si,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+   self.proc=subprocess.Popen(args,env=env,cwd=str(Path(exe).parent),**startup,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
   except BaseException:
    for fd in fds:os.close(fd)
    raise
@@ -95,6 +111,8 @@ class Pipes:
   if self.profile and self.proc.poll() is None:
    self.proc.terminate(); self.proc.wait(timeout=8)
 if __name__=='__main__':
+ if sys.platform=='darwin' and sys.argv[1:2]==['--mac-pipe']:
+  mac_exec(int(sys.argv[2]),int(sys.argv[3]),sys.argv[4:])
  p=Pipes(sys.argv[1])
  try:
   print('CDP via inherited handles',p.call('Browser.getVersion')['protocolVersion'])

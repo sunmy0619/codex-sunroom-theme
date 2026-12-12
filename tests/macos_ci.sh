@@ -21,3 +21,34 @@ app="${apps[0]}"
 for key in CFBundleExecutable CFBundleShortVersionString LSMinimumSystemVersion; do
   /usr/bin/plutil -extract "$key" raw -o - "$app/Contents/Info.plist"
 done
+
+# Work on a disposable copy, leaving the mounted installer unchanged.
+client="$scratch/ChatGPT.app"
+/usr/bin/ditto "$app" "$client"
+python3 -B -u - "$client" <<'PY'
+from pathlib import Path
+import sys, time
+from macos import verified_client
+from engine import Rooms, Pipes
+
+exe = verified_client(Path(sys.argv[1]))
+print('Verified macOS app identity')
+pipe = Pipes(exe, isolated=True)
+room = None
+try:
+    print('Private pipe protocol', pipe.call('Browser.getVersion', timeout=35)['protocolVersion'])
+    pipe.reply_deadline = time.monotonic() + 80
+    room = Rooms(pipe)
+    while True:
+        results = room.tick()
+        if any(isinstance(result, dict) and result.get('css') for result in results):
+            break
+        time.sleep(.5)
+    assert not (pipe.profile / 'DevToolsActivePort').exists()
+    print('PASS macOS desktop: theme loaded in empty profile via private pipe')
+finally:
+    if room:
+        room.close_chats()
+    pipe.endtest()
+    pipe.close()
+PY

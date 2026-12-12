@@ -6,7 +6,7 @@ from pathlib import Path
 from queue import Empty
 import sqlite3
 from uuid import UUID
-from chatrelay import ChatRelay, mute_for
+if sys.platform!='darwin':from chatrelay import ChatRelay, mute_for
 from urllib.parse import urlsplit
 here=Path(__file__).resolve().parent
 def mute_directory():return here
@@ -94,7 +94,7 @@ class Rooms:
   self.closing={}
   self.latest={}
  def start_chats(self):
-  self.chat_relay=ChatRelay(here,mute_directory())
+  if sys.platform!='darwin':self.chat_relay=ChatRelay(here,mute_directory())
  def close_chats(self):
   self.context_usage.close()
   if self.chat_relay:self.chat_relay.close()
