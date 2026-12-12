@@ -589,6 +589,51 @@
    if(!binding)return;
    clearTimeout(binding.timer);binding.guard.disconnect();binding.events.abort();binding=null;whispers.clear()
   }
+  // Only the meter can use this fallback. It never authorizes whispers or a
+  // test send. A virtualized conversation may have no mounted response turn.
+  const localId=/^(?:local:)?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i;
+  const ownerId=value=>value?.match(localId)?.[1]||'';
+  function contextThread(page,composerPage,rows,thread,turn,standalone){
+   if(!contextLayout||document.hidden||!compose?.isConnected||!editor?.isConnected)return '';
+   const pane=composerPage||page||(standalone&&main?.contains(compose)?main:null);
+   if(!pane||pane.closest('[hidden],[inert],[aria-hidden=true],[data-app-shell-active-page=false]'))return '';
+   const owner=ownerId(compose.closest('[data-map-composer-conversation]')?.dataset.mapComposerConversation);
+   if(pane===page&&turn)return !owner||owner===thread?thread:'';
+   // Prefer the composer's own page over unrelated tabs or split panes. Accept
+   // duplicate sidebar entries only when they identify the same local thread.
+   let selected='';
+   for(const el of rows){
+    if(rows.length>1&&el.closest('[hidden],[inert],[aria-hidden=true],[data-app-shell-active-page=false]'))continue;
+    const row=el.dataset,id=row.appActionSidebarThreadId;
+    if(row.appActionSidebarThreadHostId!=='local'||!id?.startsWith('local:')||!id.slice(6))return '';
+    if(selected&&selected!==id.slice(6))return '';
+    selected=id.slice(6);
+   }
+   let body='';
+   for(const mark of pane.querySelectorAll('[data-response-update-thread],[data-response-update-turn]')){
+    if(!visibleMark(mark))continue;
+    const id=mark.dataset.responseUpdateThread;
+    if(!id||mark.dataset.responseUpdateHost!=='local'||body&&id!==body)return '';
+    body=id;
+   }
+   let attached=owner;
+   if(!body&&!attached){
+    for(const portal of pane.querySelectorAll('[data-above-composer-portal][data-above-composer-conversation-id]')){
+     if(portal.closest('[hidden],[inert],[data-app-shell-active-page=false],[data-message-author-role]'))continue;
+     const id=ownerId(portal.dataset.aboveComposerConversationId);
+     if(!id)continue;
+     if(attached&&attached!==id)return '';
+     attached=id;
+    }
+   }
+   const route=location.protocol==='app:'&&location.pathname.match(/^\/local\/([^/]+)\/?$/);
+   const routeId=route?ownerId(route[1]):'';
+   if(routeId&&(new URLSearchParams(location.search).get('hostId')||'local')!=='local')return '';
+   const id=body||attached||routeId;
+   if(!id||[selected,body,attached,routeId].some(other=>other&&other!==id))return '';
+   // A row alone may still belong to the previous chat during navigation.
+   return body||routeId||selected||pane.hasAttribute('data-app-shell-shared-local-frame')?id:'';
+  }
   function view(){
    const pages=document.querySelectorAll(activePage),rows=document.querySelectorAll(activeRow);
    const page=pages.length===1?pages[0]:null;
@@ -602,8 +647,8 @@
    const turn=matching?mark.responseUpdateTurn:'';
    const composerPage=compose?.closest('[data-app-shell-active-page]');
    const samePage=(!composerPage||composerPage===page)&&(!last||matching);
-   const eligible=!!(contextLayout&&samePage&&turn&&!document.hidden&&compose?.isConnected&&editor?.isConnected);
-   const key=JSON.stringify([thread,turn,document.hidden]);
+   const contextChat=contextThread(page,composerPage,rows,thread,turn,!pages.length);
+   const key=JSON.stringify([thread,turn,document.hidden,contextChat!==thread?contextChat:'']);
    if(key!==viewKey||lastPage!==page){viewKey=key;lastPage=page;epoch++;if(sharedLine){sharedLine=null;whispers.clear()}}
    const final=!!(matching&&mark&&last.matches('[data-final-response]'));
    if(!page||!valid){
@@ -614,8 +659,8 @@
     pet.update(samePage?thread:'',!!(samePage&&thread&&(status==='in_progress'||busy&&stopControl?.isConnected)),
                turn,final&&(!status||status==='complete'||status==='completed'));
    }
-   const context=meter.track(eligible?compose:null,editor,epoch);
-   return {chat:thread,turn,epoch,context,contextPending:context&&meter.pending(),dismissed,hasRetained:!!sharedLine,visible:!!page&&!document.hidden,busy,final}
+   const context=meter.track(contextChat?compose:null,editor,epoch);
+   return {chat:thread,turn,epoch,contextChat,context,contextPending:context&&meter.pending(),dismissed,hasRetained:!!sharedLine,visible:!!page&&!document.hidden,busy,final}
   }
   let sharedLine=null,dismissed=null,lastDrawn=null;
   refreshChatView=view;
@@ -674,7 +719,8 @@
   const guard=new MutationObserver(redrawGuard);
   guard.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:[
    'data-app-shell-active-page','data-app-action-sidebar-thread-active','data-app-action-sidebar-thread-id',
-   'data-app-action-sidebar-thread-host-id','data-response-update-thread','data-response-update-turn','data-response-update-host','data-final-response','data-talvt-turn-state']});
+   'data-app-action-sidebar-thread-host-id','data-response-update-thread','data-response-update-turn','data-response-update-host','data-final-response','data-talvt-turn-state',
+   'data-map-composer-conversation','data-above-composer-conversation-id']});
   function moved(){epoch++;meter.clear();sharedLine=null;whispers.clear()}
   window.navigation?.addEventListener('currententrychange',moved);
   document.addEventListener('visibilitychange',moved);
@@ -682,7 +728,7 @@
   return Object.freeze({view,connectionRequest:fonts.connectionRequest,connectionReply:fonts.connectionReply,context(chat,expected,usage){
    if(closed)return false;
    const v=view();
-   return !!(v.context&&v.visible&&v.chat===chat&&v.epoch===expected&&meter.receive(expected,usage))
+   return !!(v.context&&v.contextChat===chat&&v.epoch===expected&&meter.receive(expected,usage))
   },finalSeen(chat,turn){
    const v=view();if(!chat||v.chat!==chat||v.turn===turn&&v.busy)return false;
    return [...document.querySelector(activePage).querySelectorAll('[data-final-response][data-response-update-turn]')].some(n=>

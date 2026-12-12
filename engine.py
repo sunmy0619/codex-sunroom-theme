@@ -105,7 +105,7 @@ class Rooms:
   if self.values['contextDisplay']=='off':views={}
   chats={chat for _,chat,_ in views.values()}
   self.context_usage.retain(chats)
-  usage={chat:self.context_usage.read(chat,timeout=.002) for chat in chats}
+  usage={chat:self.context_usage.packet(chat) for chat in chats}
   sent={}
   for key,(port,chat,epoch) in views.items():
    packet=(port,chat,epoch,usage[chat])
@@ -282,9 +282,10 @@ class Rooms:
     if port and (self.chat_relay or meter):
      view=self._output(port,'function(){return this.view()}',[])
      if isinstance(view,dict):
-      if meter and view.get('context') and view.get('visible') and view.get('turn') and isinstance(view.get('chat'),str):
+      context_chat=view.get('contextChat')
+      if meter and view.get('context') and isinstance(context_chat,str) and context_chat:
        if view.get('contextPending'):self.context_sent.pop(key,None)
-       context_views[key]=(port,view['chat'],view['epoch'])
+       context_views[key]=(port,context_chat,view['epoch'])
       if self.chat_relay:mute_reply=self.sync_chat(key,port,result,view)
     request=result.pop('saveFonts',None)
     reply=None

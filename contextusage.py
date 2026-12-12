@@ -33,9 +33,14 @@ def measurement(line):
             return None
         info = event['info']
         used = info['last_token_usage']['total_tokens']
-        window = info['model_context_window']
-        if (type(used) is int and 0 <= used <= MAX_SAFE_INTEGER and
-                type(window) is int and 0 < window <= MAX_SAFE_INTEGER):
+        window = info.get('model_context_window')
+        if type(used) is not int or not 0 <= used <= MAX_SAFE_INTEGER:
+            return None
+        # Some restored histories contain a count but no capacity. Keep that
+        # separate from a measured percentage, and never invent a denominator.
+        if window is None:
+            return used, None
+        if type(window) is int and 0 < window <= MAX_SAFE_INTEGER:
             return min(used, window), window
     except (KeyError, TypeError, ValueError, RecursionError):
         pass
@@ -138,12 +143,19 @@ class ContextUsage:
                     return None
                 log = self.pending.pop(chat).result()
             if log:
+                self.retry_at.pop(chat, None)
                 self.logs[chat] = log
                 return log.poll()
         except (ValueError, OSError, RuntimeError, sqlite3.Error):
             self.logs.pop(chat, None)
         self.retry_at[chat] = time.monotonic() + 2
         return None
+
+    def packet(self, chat):
+        value = self.read(chat, timeout=.002)
+        if value is None and chat in self.retry_at:
+            return 'unavailable'
+        return value
 
     def retain(self, chats):
         for chat in self.pending.keys() - chats:

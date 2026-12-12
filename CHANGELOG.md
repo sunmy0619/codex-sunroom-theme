@@ -1,5 +1,15 @@
 # 晴空之室更新日志
 
+## v0.2.1 · 上下文显示修复（2026-12-12）
+
+- **修复部分聊天不显示圆环的问题。** 切换聊天、打开独立窗口或浏览长对话时，即使当前回复还没加载，晴空之室也可以通过输入框和页面信息确认聊天。切换时若标识彼此冲突，圆环会先隐藏，避免显示上一条聊天的用量。
+- **说明为什么没有百分比。** 「待更新」表示正在等 Codex 报告本轮用量，「暂无记录」表示暂时读不到本地日志，主题会自动重试。若历史聊天缺少窗口大小，会显示「上限未知」，有最近计数时仍可查看。
+- **修复悬停时只出现问号的问题。** 鼠标移到圆环上会保持普通指针。即使暂时没有读数，悬停或用 Tab 键聚焦也能查看原因。
+
+**安装或升级**　下载并解压 [Sunroom-v0.2.1.zip](https://github.com/sunmy0619/codex-sunroom-theme/releases/download/v0.2.1/Sunroom-v0.2.1.zip)。保存工作，从系统托盘完全退出 Codex，在解压后的目录运行 `python -B manage.py install`，再打开桌面的「晴空之室」。已有设置会保留。[上下文占用说明](https://github.com/sunmy0619/codex-sunroom-theme/blob/v0.2.1/docs/guide.md#查看当前聊天的上下文占用)
+
+**English**　Sunroom v0.2.1 fixes missing context meters in some local chats and separate windows. The meter now explains pending usage, unavailable local records, and unknown window limits. Hover or focus it with Tab to see details. To upgrade, extract the ZIP, quit Codex from the system tray, run `python -B manage.py install` in the extracted folder, and reopen Sunroom.
+
 ## v0.2.0 · 小龙娘与上下文占用（2026-12-12）
 
 - **看见当前聊天还剩多少空间。** 输入框旁默认显示上下文占用百分比。悬停或用 Tab 键聚焦圆环可看精确数字。在「设置 → 房间 → 上下文占用」选择「详细」可常显已用量、窗口大小和剩余量，也可以关闭。读数来自 Codex 本机记录，随本轮用量报告更新。[读数说明](https://github.com/sunmy0619/codex-sunroom-theme/blob/v0.2.0/docs/guide.md#查看当前聊天的上下文占用)
