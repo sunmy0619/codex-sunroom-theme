@@ -23,7 +23,7 @@ def local_file(path):
     except FileNotFoundError:
         return None
     if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT or not stat.S_ISREG(info.st_mode):
-        raise ConnectionIssue('配置指向特殊文件，请在项目里手动核对。')
+        raise ConnectionIssue('special-file')
     return path.read_bytes()
 
 
@@ -36,32 +36,32 @@ def project_for(chat, home, config):
     databases = sorted((p for p in home.glob('state_*.sqlite') if p.stem[6:].isdigit()),
                        key=lambda p: int(p.stem[6:]), reverse=True)
     if not databases:
-        raise ConnectionIssue('找不到本地聊天索引，请从已有消息的本地项目聊天重试。')
+        raise ConnectionIssue('no-index')
     with closing(sqlite3.connect(databases[0].as_uri() + '?mode=ro', uri=True, timeout=.4)) as db:
         row = db.execute('SELECT cwd FROM threads WHERE id=?', (thread,)).fetchone()
     if not row or not row[0]:
-        raise ConnectionIssue('无法确认这条聊天的本地项目。')
+        raise ConnectionIssue('unknown-project')
     cwd = Path(os.path.realpath(row[0]).removeprefix('\\\\?\\'))
     projects = {Path(os.path.realpath(name).removeprefix('\\\\?\\')): prefs.get('trust_level')
                 for name, prefs in config.get('projects', {}).items()}
     project = next((p for p in (cwd, *cwd.parents) if p in projects), None)
     if (not project or projects[project] != 'trusted' or not project.is_dir() or not project.drive
         or project.drive.startswith('\\\\') or project == Path(project.anchor)):
-        raise ConnectionIssue('请先在 Codex 中信任这条聊天的本地项目。')
+        raise ConnectionIssue('untrusted-project')
     return project, cwd
 
 
 def configure(project, cwd, home, user, python, script):
     target = project / '.codex'
     if target.resolve() == home.resolve():
-        raise ConnectionIssue('请选择单独的项目目录，避免写入全局配置。')
+        raise ConnectionIssue('global-config')
     path = target / 'config.toml'
     layers = [home, *(p / '.codex' for p in (cwd, *cwd.parents) if p == project or project in p.parents)]
     original = None
     servers, hooks = [], []
     for folder in dict.fromkeys(layers):
         if folder.exists() and folder.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ConnectionIssue('配置目录被重定向，请在项目里手动核对。')
+            raise ConnectionIssue('redirected-config')
         raw = local_file(folder / 'config.toml')
         if folder == target:
             original = raw
@@ -78,26 +78,26 @@ def configure(project, cwd, home, user, python, script):
     exe, file = python.as_posix(), script.as_posix()
     # The hook command must also be safe when parsed by the Windows host shell.
     if not all(re.fullmatch(r'[\w :./()\-]+', s) for s in (exe, file)):
-        raise ConnectionIssue('安装路径含有特殊符号，请按使用手册手动接入。')
+        raise ConnectionIssue('install-path')
     python_on_path = shutil.which('python')
     same_python = python_on_path and Path(python_on_path).resolve() == python.resolve()
     hook_exe = exe if re.fullmatch(r'[\w:./\-]+', exe) else 'python' if same_python else None
     if not hook_exe:
-        raise ConnectionIssue('请先将启动晴空之室的 Python 加入 PATH。')
+        raise ConnectionIssue('python-path')
     args = ['-I', '-B', file, '--daily']
     if servers:
         s = servers[0]
         if (len(servers) != 1 or s.get('enabled', True) is not True or s.get('args') != args or
             s.get('command') not in ([exe, 'python'] if same_python else [exe]) or
             'whisper' not in s.get('enabled_tools', ['whisper']) or 'whisper' in s.get('disabled_tools', [])):
-            raise ConnectionIssue('已有不同的 sunroom_whisper 配置，请核对路径或启用状态。')
+            raise ConnectionIssue('server-conflict')
     command = f'{hook_exe} -I -B "{file}" --finished'
     commands = {f'{binary} -I -B {quoted} --finished'
                 for binary in {hook_exe, exe} | ({'python'} if same_python else set())
                 for quoted in ([f'"{file}"'] if ' ' in file else [file, f'"{file}"'])}
     if hooks and (len(hooks) != 1 or hooks[0][0].get('matcher') or hooks[0][1].get('type') != 'command'
                   or hooks[0][1].get('command') not in commands):
-        raise ConnectionIssue('发现不同的晴空之室收尾钩子，请先在 Codex 中核对。')
+        raise ConnectionIssue('hook-conflict')
     if servers and hooks:
         return 'ready'
     quote = lambda value: json.dumps(value, ensure_ascii=False)
@@ -116,7 +116,7 @@ def configure(project, cwd, home, user, python, script):
         os.fsync(out.fileno())
     try:
         if local_file(path) != original:
-            raise ConnectionIssue('配置刚被改动，请重试。')
+            raise ConnectionIssue('config-changed')
         if original is None:
             os.rename(tmp, path)  # Windows refuses to replace an existing destination.
         else:
@@ -135,8 +135,8 @@ def connect(chat):
         return configure(project, cwd, home, user, Path(sys.executable).with_name('python.exe'),
                          Path(__file__).resolve().with_name('whisper.py'))
     except ImportError:
-        return '当前 Python 缺少 cryptography，请按使用手册安装后重试。'
+        return 'missing-crypto'
     except ConnectionIssue as issue:
         return str(issue)
     except (ValueError, OSError, sqlite3.Error, AttributeError, TypeError, KeyError):
-        return '读取或保存项目配置失败，请检查配置格式、项目权限和聊天索引。'
+        return 'config-error'

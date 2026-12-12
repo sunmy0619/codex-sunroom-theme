@@ -7,10 +7,10 @@ from pathlib import Path
 import tempfile
 
 DEFAULT = dict(version=1, ui='', body='', code='', size=None, leading=None,
-               iconStyle='sunroom', backgroundLevel='standard', inputFeedback=False, miniDragon=True,
+               language='auto', contextDisplay='compact', iconStyle='sunroom', backgroundLevel='standard', backgroundOpacity=35, inputFeedback=False, miniDragon=True,
                miniDragonPosition='follow', miniDragonPercent=50, characterMotion=True,
                environmentMotion=True, windStrength=75, interaction=True, followPointer=False, scene="auto", scenePalette=False, whisperMode="off", whisperWorking=False, whisperClosing=True, whisperActivity="natural")
-OPTIONAL = ('miniDragon', 'miniDragonPosition', 'miniDragonPercent', 'iconStyle', 'backgroundLevel', 'inputFeedback',
+OPTIONAL = ('contextDisplay', 'language', 'miniDragon', 'miniDragonPosition', 'miniDragonPercent', 'iconStyle', 'backgroundLevel', 'backgroundOpacity', 'inputFeedback',
             'characterMotion', 'environmentMotion', 'windStrength', 'interaction', 'followPointer', 'scene',
             'scenePalette', 'whisperMode', 'whisperWorking', 'whisperClosing', 'whisperActivity')
 PATH = Path(__file__).with_name('fonts.v1.json')
@@ -67,8 +67,11 @@ def validate(data):
     if (type(data) is not dict or data.keys() - OPTIONAL != DEFAULT.keys() - OPTIONAL
             or type(data['version']) is not int or data['version'] != 1
             or not all(valid_name(data[k]) for k in ('ui','body','code'))
+            or data.get('language', 'auto') not in ('auto', 'zh-CN', 'en')
+            or data.get('contextDisplay', DEFAULT['contextDisplay']) not in ('off', 'compact', 'detailed')
             or data.get('iconStyle', DEFAULT['iconStyle']) not in ('sunroom','native')
-            or data.get('backgroundLevel', DEFAULT['backgroundLevel']) not in ('off','soft','standard','strong')
+            or data.get('backgroundLevel', DEFAULT['backgroundLevel']) not in ('off','soft','standard','strong','custom')
+            or type(data.get('backgroundOpacity',35)) is not int or not 0 <= data.get('backgroundOpacity',35) <= 100
             or type(data.get('whisperWorking',False)) is not bool
             or type(data.get('whisperClosing',True)) is not bool
             or data.get('whisperActivity','natural') not in ('sometimes','natural','often')
@@ -101,7 +104,11 @@ def read(path=PATH):
             raw = f.read(4097)
         if len(raw) > 4096:
             raise ValueError()
-        return validate(json.loads(raw.decode('utf-8-sig'))), False
+        data = json.loads(raw.decode('utf-8-sig'))
+        # Other builds may store extra preferences. Validate supported fields as usual.
+        if isinstance(data, dict):
+            data = {k: v for k, v in data.items() if k in DEFAULT}
+        return validate(data), False
     except FileNotFoundError:
         return DEFAULT.copy(), False
     except (OSError, ValueError, RecursionError):

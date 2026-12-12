@@ -67,14 +67,176 @@ window.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()
 window.cancelAnimationFrame=clearTimeout;
 (async()=>{
  const result=document.querySelector('#result');
- const ready=await (PAYLOAD);
- if(ready!=='ready')throw Error('startup');
+ const english=location.hash.startsWith('#en');
+ document.documentElement.lang=english?'en-US':'zh-CN';
+ result.textContent='starting theme';
+ const port=await (PAYLOAD);
+ if(!port?.view||!port?.context)throw Error('startup');
  for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);
  const s=sunroom.state();
  if(!s.painted||!s.composerStyled||s.characterReady||s.environmentReady)throw Error('empty artwork fallback '+JSON.stringify(s));
  if(document.querySelectorAll('[data-sun-decor]').length!==1)throw Error('duplicate decor');
+ const settingsRoot=document.querySelector('[data-sun-fonts]').shadowRoot;
+ const entry=settingsRoot.querySelector('[aria-haspopup=dialog]');
+ entry.click();
+ const settingsDoc=settingsRoot.querySelector('iframe').contentDocument;
+ let panel=settingsDoc.body.firstElementChild.shadowRoot;
+ const label=(id,expected)=>{if(panel.querySelector(id).textContent!==expected)throw Error('settings label '+id)};
+ label('#title',english?'Sunroom settings':'晴空之室设置');
+ label('#connect-whisper',english?'Connect and test':'连接并测试');
+ const selectLanguage=value=>{
+  const control=panel.querySelector('#language');
+  control.value=value;control.dispatchEvent(new Event('change'));
+ };
+ const reopen=()=>{
+  entry.click();panel=settingsRoot.querySelector('iframe').contentDocument.body.firstElementChild.shadowRoot;
+ };
+ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ // Capture only the synthetic preview's renderer to check the poses actually drawn.
+ const preview=panel.querySelector('#preview-pet'),attachPreview=preview.attachShadow.bind(preview);
+ let sprites;
+ preview.attachShadow=init=>(sprites=attachPreview(init));
+ panel.querySelector('#tab-dragon').click();
+ if(panel.querySelector('#pane-dragon').hidden||!panel.querySelector('#pane-dragon #mini-dragon'))throw Error('dragon tab');
+ const track=preview.parentElement;
+ const play=name=>panel.querySelector('.preview-actions [data-pose="'+name+'"]').click();
+ const pose=()=>sprites.querySelector('.pose.active').dataset.pose;
+ const previewTravel=sprites.querySelector('#travel'),figure=sprites.querySelector('#figure');
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(location.hash.endsWith('reduced')&&!still)throw Error('reduced motion fixture');
+ track.style.width='114px';
+ result.textContent='loading preview images';
+ async function loadedImage(image){
+  if(!image.complete)await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('preview image load'))});
+  if(!image.naturalWidth)throw Error('empty preview image');
+ }
+ for(const image of sprites.querySelectorAll('img'))await loadedImage(image);
+ result.textContent='loading preview sheets';
+ for(const cell of sprites.querySelectorAll('.cel')){
+  const image=new Image();image.src=cell.style.backgroundImage.slice(5,-2);await loadedImage(image);
+ }
+ const checkPose=async(action,expected)=>{
+  result.textContent='playing '+action;
+  play(action);await sleep(230);
+  if(preview.dataset.petState!==action||pose()!==expected)throw Error('preview pose '+action);
+ };
+ await checkPose('wave','wave');
+ await checkPose('wave','wave');
+ await checkPose('nap','sleep');
+ if(!sprites.querySelector('.active .snore'))throw Error('missing nap detail');
+ await checkPose('stretch','stretch');
+ play('jump');await sleep(600);
+ if(pose()!=='jump'||(!still&&!figure.style.transform.includes('translateY(-')))throw Error('preview jump');
+ await sleep(1100);
+ if(preview.dataset.petState!=='rest')throw Error('jump did not land');
+ await checkPose('walk','walk');
+ if(!still){
+  const edge=track.clientWidth-preview.offsetLeft-preview.offsetWidth-4;
+  let peak=0,turned=false;
+  for(let i=0;i<60&&preview.dataset.petState==='walk';i++){
+   const x=parseFloat(previewTravel.style.transform.slice(11))||0;
+   if(x>edge+1)throw Error('preview walk escaped track');
+   peak=Math.max(peak,x);
+   turned||=peak>5&&x<peak-2;
+   await sleep(100);
+  }
+  if(Math.abs(peak-edge)>1||!turned)throw Error('preview walk missed edge or return');
+ }else{
+  if(figure.style.transform||previewTravel.style.transform)throw Error('reduced motion preview moved');
+  await sleep(800);
+ }
+ if(preview.dataset.petState!=='rest'||previewTravel.style.transform)throw Error('preview did not return to rest');
+ track.style.width='';
+ play('nap');panel.querySelector('#tab-room').click();
+ if(preview.dataset.petState!=='rest')throw Error('preview continued on hidden tab');
+ panel.querySelector('#tab-dragon').click();
+ const position=panel.querySelector('#mini-dragon-position');
+ if(position.selectedOptions[0].textContent!==(english?'Follow the cursor':'跟随光标'))throw Error('pet position');
+ position.value='manual';position.dispatchEvent(new Event('change'));
+ const slider=panel.querySelector('#mini-dragon-percent');
+ if(slider.parentElement.hidden||slider.getAttribute('aria-label')!==(english?'Horizontal position':'水平位置'))throw Error('manual pet position');
+ slider.value='34';slider.dispatchEvent(new Event('input'));
+ selectLanguage(english?'zh-CN':'en');
+ label('#tab-dragon',english?'小龙娘':'Little Dragon');
+ label('#connect-whisper',english?'连接并测试':'Connect and test');
+ if(panel.querySelector('#pane-dragon').hidden||position.value!=='manual'||slider.value!=='34')throw Error('language switch lost draft');
+ const settingsFrame=settingsRoot.querySelector('iframe');
+ settingsFrame.style.width='310px';
+ const tabBar=panel.querySelector('.tabs');
+ if(tabBar.scrollWidth>tabBar.clientWidth+1||!slider.getBoundingClientRect().width)throw Error('narrow dragon settings '+[tabBar.scrollWidth,tabBar.clientWidth,slider.getBoundingClientRect().width]);
+ settingsFrame.style.width='';
+ play('jump');panel.querySelector('#cancel').click();await sleep(300);
+ if(preview.dataset.petState!=='rest'||pose()!=='rest')throw Error('preview continued after close');
+ reopen();
+ label('#title',english?'Sunroom settings':'晴空之室设置');
+ if(panel.querySelector('#language').value!=='auto'||position.value!=='follow')throw Error('cancel language or pet changes');
+ const override=english?'zh-CN':'en';
+ selectLanguage(override);
+ panel.querySelector('#save').click();reopen();
+ label('#title',english?'晴空之室设置':'Sunroom settings');
+ if(panel.querySelector('#language').value!==override||JSON.parse(localStorage.getItem('sunroom.demo.v1')).language!==override)throw Error('saved language');
+ selectLanguage('auto');
+ panel.querySelector('#save').click();reopen();
+ panel.querySelector('#tab-fonts').click();
+ label('[data-key=body] span',english?'Use Codex default':'跟随 Codex');
+ panel.querySelector('#cancel').click();
  const composerBox=document.querySelector('[data-composer-surface-variant]');
  const inputBox=composerBox.querySelector('[contenteditable]');
+ // Exercise the private port with synthetic chat IDs only. No rollout is opened.
+ result.textContent='testing context window';
+ const currentRow=document.querySelector('aside button'),reply=document.querySelector('article');
+ document.querySelector('main').dataset.appShellActivePage='true';
+ Object.assign(currentRow.dataset,{appActionSidebarThreadActive:'true',appActionSidebarThreadId:'local:a',appActionSidebarThreadHostId:'local'});
+ Object.assign(reply.dataset,{responseUpdateThread:'a',responseUpdateTurn:'a1',responseUpdateHost:'local'});
+ const meter=()=>document.querySelector('[data-sun-context]'),chip=()=>meter()?.firstChild;
+ const selectDisplay=mode=>panel.querySelector('#context-display input[value='+mode+']').click();
+ const openRoom=()=>{reopen();panel.querySelector('#tab-room').click()};
+ const v=port.view();
+ if(!v.context||!port.context('a',v.epoch,[32001,100000]))throw Error('missing current context');
+ await sleep(60);
+ if(chip().innerText.trim()!=='32%'||!chip().getAttribute('aria-label').includes('32,001'))throw Error('compact context');
+ chip().focus();
+ if(!document.querySelector('[data-sun-context-tip]')?.textContent.includes('67,999'))throw Error('keyboard context');
+ chip().blur();
+ openRoom();
+ label('#context-title',english?'Context window':'上下文占用');
+ const opacity=panel.querySelector('#background-opacity');
+ for(const n of [0,100,48]){
+  opacity.value=n;opacity.dispatchEvent(new Event('input'));
+  if(Number(panel.querySelector('#scene-preview').style.opacity)!==n/100)throw Error('opacity preview');
+ }
+ selectDisplay('off');panel.querySelector('#cancel').click();
+ openRoom();
+ if(panel.querySelector('#context-display input:checked').value!=='compact')throw Error('cancel context');
+ if(opacity.value!=='35')throw Error('cancel opacity');
+ opacity.value=48;opacity.dispatchEvent(new Event('input'));
+ selectDisplay('detailed');panel.querySelector('#save').click();await sleep(60);
+ if(getComputedStyle(document.querySelector('.sun-layer')).opacity!=='0.48')throw Error('save opacity');
+ if(!chip().innerText.includes(english?'68k left':'剩余 68k')||JSON.parse(localStorage.getItem('sunroom.demo.v1')).contextDisplay!=='detailed')throw Error('detailed context');
+ composerBox.style.width='260px';await sleep(750);
+ if(chip().innerText.trim()!=='32%')throw Error('narrow context '+composerBox.offsetWidth+' '+chip().innerText);
+ composerBox.style.width='';
+ openRoom();selectDisplay('off');panel.querySelector('#save').click();
+ if(meter()||port.view().context||port.context('a',v.epoch,[1,2]))throw Error('disabled context');
+ openRoom();panel.querySelector('#reset-room').click();
+ if(opacity.value!=='35')throw Error('reset opacity');
+ if(!panel.querySelector('#context-display input[value=compact]').checked)throw Error('reset context');
+ panel.querySelector('#save').click();
+ sunroom.fonts({miniDragon:false,whisperMode:'off'},false,21,null);await sleep(80);
+ const a=port.view();
+ if(document.querySelector('[data-sun-mini-girl]')||!port.context('a',a.epoch,[5,10])||chip().innerText.trim()!=='50%')throw Error('context requires a pet');
+ currentRow.dataset.appActionSidebarThreadId='local:b';await sleep(10);
+ if(meter()||port.context('a',a.epoch,[5,10]))throw Error('conflicting sidebar');
+ reply.dataset.responseUpdateThread='b';
+ const b=port.view();
+ if(!b.context||chip().innerText.trim()!=='—'||port.context('a',a.epoch,[5,10]))throw Error('old chat reading');
+ if(!port.context('b',b.epoch,[3,10])||!port.context('b',b.epoch,null)||chip().innerText.trim()!=='—')throw Error('compaction reset');
+ reply.dataset.responseUpdateTurn='b2';
+ if(port.context('b',b.epoch,[1,10]))throw Error('stale epoch');
+ reply.removeAttribute('data-response-update-turn');
+ if(port.view().context||meter())throw Error('new chat has context');
+ reply.dataset.responseUpdateTurn='b2';
+ sunroom.fonts({miniDragon:true},false,22,null);await sleep(80);
  const mini=document.querySelector('[data-sun-mini-girl]');
  mini.style.transition='none';
  const boxRect=composerBox.getBoundingClientRect(),spriteWidth=mini.getBoundingClientRect().width;
@@ -107,6 +269,41 @@ window.cancelAnimationFrame=clearTimeout;
   throw Error('anchored composer footer covers the theme');
  if(getComputedStyle(document.querySelector('.thread-scroll-container')).maskImage==='none')throw Error('transcript top fade missing');
  if(getComputedStyle(footerFill.parentElement).backgroundImage==='none')throw Error('composer lost its own surface');
+ // Replace one region at a time, as a new Codex build or page transition could.
+ const sidebar=document.querySelector('aside.app-shell-left-panel');
+ sidebar.firstElementChild.dataset.sidebarDestination='settings';
+ const notice=()=>document.querySelector('[data-sun-compat-notice]');
+ const confirmRegion=async(which)=>{
+  result.textContent='testing '+which;
+  await sleep(2600);
+  const title={composer:english?'composer':'输入框',sidebar:english?'sidebar':'侧栏',both:english?'composer and sidebar':'输入框和侧栏'}[which];
+  if(!notice()?.textContent.includes(title))throw Error('missing compatibility notice for '+which);
+  if(!document.querySelector('main[data-sun-room] [data-sun-decor]'))throw Error('wallpaper lost during fallback');
+ };
+ composerBox.removeAttribute('data-composer-surface-variant');
+ await confirmRegion('composer');
+ if(sunroom.state().composerStyled||sunroom.state().editorReady||document.querySelector('[data-sun-mini-girl]')||meter()||
+    getComputedStyle(footerFill).backgroundColor!=='rgb(255, 255, 255)'||getComputedStyle(sidebar).backgroundImage==='none')
+  throw Error('composer fallback crossed region boundary');
+ reopen();
+ if(panel.querySelector('#compat-status').hidden||notice())throw Error('compatibility status in settings');
+ panel.querySelector('#cancel').click();
+ sidebar.classList.remove('app-shell-left-panel');
+ await confirmRegion('both');
+ if(getComputedStyle(sidebar).backgroundImage!=='none'||sidebar.hasAttribute('data-sun-sidebar'))throw Error('sidebar kept theme');
+ composerBox.dataset.composerSurfaceVariant='default';
+ await confirmRegion('sidebar');
+ if(!sunroom.state().composerStyled||!document.querySelector('[data-sun-mini-girl]')||meter())throw Error('composer failed to recover independently');
+ sidebar.classList.add('app-shell-left-panel');await sleep(800);
+ if(notice()||!sidebar.hasAttribute('data-sun-sidebar')||!meter())throw Error('sidebar did not recover');
+ const duplicate=inputBox.cloneNode(false);
+ inputBox.after(duplicate);await sleep(100);
+ if(sunroom.state().composerStyled)throw Error('ambiguous editors styled');
+ duplicate.remove();await sleep(900);
+ if(notice()||!sunroom.state().editorReady)throw Error('transient layout change did not recover quietly');
+ sidebar.hidden=true;await sleep(2600);
+ if(notice())throw Error('intentionally collapsed sidebar reported as incompatible');
+ sidebar.hidden=false;await sleep(800);
  const frame=document.createElement('div');
  frame.dataset.appShellFrame='';
  frame.dataset.appShellApplicationMenuBar='true';
@@ -195,26 +392,28 @@ window.cancelAnimationFrame=clearTimeout;
  sessionStorage.clear();sunroom.stop();
  if(getComputedStyle(shellFade).backgroundImage==='none'||getComputedStyle(innerFade).backgroundImage==='none')
   throw Error('native title fade was not restored');
- if(document.querySelector('[data-sun-decor],[data-sun-active],[data-sun-mini-girl]'))throw Error('theme residue');
+ if(document.querySelector('[data-sun-decor],[data-sun-active],[data-sun-mini-girl],[data-sun-context],[data-sun-context-tip]'))throw Error('theme residue');
  if(getComputedStyle(footerFade).backgroundImage==='none'||getComputedStyle(footerFill).backgroundColor!=='rgb(255, 255, 255)')
   throw Error('native footer was not restored');
  if(getComputedStyle(footer,'::before').backgroundImage==='none'||getComputedStyle(footer,'::after').backgroundColor!=='rgb(255, 255, 255)')
   throw Error('anchored footer was not restored');
  if(document.querySelector('button[aria-label="发送"]').textContent!=='')throw Error('native control changed');
  result.textContent='passed';
-})().catch(e=>{document.querySelector('#result').textContent=e.message});</script>'''.replace('PAYLOAD',engine.payload(sample=True)), 'utf8')
+})().catch(e=>{document.querySelector('#result').textContent=e.message});</script>'''.replace('PAYLOAD',engine.payload(sample=True,private_output=True)), 'utf8')
     if not edge:
         print('PASS source, artwork handling and payload. Renderer skipped without --edge.')
         return
-    output = subprocess.run([str(edge), '--headless=new', '--disable-gpu', '--no-first-run',
-                             '--disable-background-networking', '--proxy-server=http://127.0.0.1:1',
-                             '--user-data-dir='+str(root/'edge'), '--timeout=12000', '--virtual-time-budget=8000',
-                             '--window-size=1270,820', '--dump-dom', page.as_uri()], capture_output=True, timeout=35)
-    if output.returncode != 0 or b'<output id="result">passed</output>' not in output.stdout:
-        import re
-        match = re.search(rb'<output id="result">([^<]{0,180})', output.stdout)
-        raise RuntimeError(f'Isolated renderer failed: {output.returncode}, {match.group(1) if match else None}')
-    print('PASS isolated Edge rendered the no-art fallback, themed the shared workspace and restored the native controls.')
+    for locale in ('en', 'zh', 'en-reduced'):
+        output = subprocess.run([str(edge), '--headless=new', '--disable-gpu', '--no-first-run',
+                                 *(['--force-prefers-reduced-motion'] if locale.endswith('reduced') else []),
+                                 '--disable-background-networking', '--proxy-server=http://127.0.0.1:1',
+                                 '--user-data-dir='+str(root/'edge'), '--timeout=32000', '--virtual-time-budget=30000',
+                                 '--window-size=1270,820', '--dump-dom', page.as_uri()+'#'+locale], capture_output=True, timeout=35)
+        if output.returncode != 0 or b'<output id="result">passed</output>' not in output.stdout:
+            import re
+            match = re.search(rb'<output id="result">([^<]{0,180})', output.stdout)
+            raise RuntimeError(f'Isolated {locale} renderer failed: {output.returncode}, {match.group(1) if match else None}')
+    print('PASS isolated Edge: bilingual settings, context meter, chat switches, five preview actions, reduced motion, scoped native fallbacks and recovery.')
 
 
 def main(edge):

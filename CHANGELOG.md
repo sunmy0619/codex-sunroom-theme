@@ -1,5 +1,17 @@
 # 晴空之室更新日志
 
+## v0.2.0 · 小龙娘与上下文占用（2026-12-12）
+
+- **看见当前聊天还剩多少空间。** 输入框旁默认显示上下文占用百分比。悬停或用 Tab 键聚焦圆环可看精确数字。在「设置 → 房间 → 上下文占用」选择「详细」可常显已用量、窗口大小和剩余量，也可以关闭。读数来自 Codex 本机记录，随本轮用量报告更新。[读数说明](https://github.com/sunmy0619/codex-sunroom-theme/blob/v0.2.0/docs/guide.md#查看当前聊天的上下文占用)
+- **小龙娘有了自己的设置页。** 她会在输入框上沿散步、打盹，工作结束后伸个懒腰。在「小龙娘」页可以预览五种动作，调整位置和互动方式。
+- **把窗景调到喜欢的浓淡。** 「房间」页新增 0–100% 背景不透明度滑杆，拖动时可以预览。
+- **中英文随时切换。** 设置页支持跟随 Codex、中文和英文，悄悄话的连接与测试提示也会一起切换。
+- **改善界面兼容性。** 遇到无法识别的 Codex 布局时，受影响的区域会回到原生样式，重新识别后自动恢复。
+
+**安装或升级**　下载并解压 [Sunroom-v0.2.0.zip](https://github.com/sunmy0619/codex-sunroom-theme/releases/download/v0.2.0/Sunroom-v0.2.0.zip)。保存工作，从系统托盘完全退出 Codex，在解压后的目录运行 `python -B manage.py install`，再打开桌面的「晴空之室」。需要 Windows、微软商店版 Codex 和 Python 3.11 或更新版本。[使用手册](https://github.com/sunmy0619/codex-sunroom-theme/blob/v0.2.0/docs/guide.md)
+
+**English**　Sunroom 0.2 adds a context meter for local chats, five dragon animations, adjustable background opacity and bilingual settings. In Room, choose Compact, Detailed or Off for the context meter. Download the ZIP above, extract it, quit Codex from the system tray and run `python -B manage.py install` in the extracted folder. Start Sunroom from the desktop shortcut named 晴空之室.
+
 ## v0.1.5 · 悄悄话连接测试（2026-12-11）
 
 - **在设置里试一条悄悄话。** 打开一条已有消息的本地项目聊天，在「晴空之室设置 → 悄悄话」开启总开关和「回答后说一句」，保存后点「连接并测试」。首次连接会为当前受信任项目补上配置。看到审阅提示时，到 Codex 的「设置 → Hooks」信任晴空之室的收尾钩子，从系统托盘完全退出，再用桌面的「晴空之室」重开并测试。

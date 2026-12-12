@@ -1,4 +1,4 @@
-(async function sunroom(css,png,createFonts,createIcons,options,createWhisper,createCompanion,createCharacter,createEnvironment,paintScene,paintWings) {
+(async function sunroom(css,png,createFonts,createIcons,options,createWhisper,createCompanion,createCharacter,createEnvironment,paintScene,paintWings,createMiniPet,createContextMeter) {
  'use strict';
  if(window.top!==window || !document.head)return 'pending';
  if(globalThis.sunroom)return 'ready';
@@ -40,6 +40,7 @@
  try{wind=createEnvironment?.(ctx,g,art)}catch{/* Retain the still background and character. */}
  function suspendClock(){previous=null;dirty=true}
 
+ let customOpacity=options.defaults.backgroundOpacity;
  let backgroundLevel=options.defaults.backgroundLevel,inputFeedback=options.defaults.inputFeedback;
  let composing=false,glow,glowTimer,lastGlow=-Infinity;
  let marks=new Map(),next=new Map(),frame=0,lastFrame=0,dirty=true,clock='';
@@ -58,6 +59,10 @@
  let valid=false,focused=document.hasFocus(),greeted=false,engaged=false,watching=null;
  let selected=null,stopControl=null,stale=null,view=null,ready=options.sample;
  const surface='[class*="ComposerLayoutRoot"],[data-composer-surface-variant],.composer-surface-chrome';
+ const sidebarRoots='.app-shell-left-panel,[data-app-shell-left-panel-appearance],[data-sidebar-navigation-root]';
+ function visibleSidebarNode(node){
+  return !node.closest('[hidden],[inert],[aria-hidden=true],[data-app-shell-active-page=false],main,[role=main],'+protectedArea)&&node.checkVisibility({visibilityProperty:true})&&inView(node);
+ }
  const shellWorkspace='[data-app-shell-workspace]';
  const shellContent='[data-app-shell-main-surface],[data-settings-panel],[data-codex-history-swipe-page],main,[role=main]';
  const current='.app-shell-left-panel [aria-current=page],[data-app-shell-left-panel-appearance] [aria-current=page]';
@@ -75,6 +80,7 @@
  function greet(){
   if(!valid||!focused||document.hidden||!ready)return false;
   if(!greeted&&!engaged&&!busy&&responsive())companion.greet(elapsed);
+  if(!greeted&&miniOn&&!busy)pet.greet();
   greeted=true;return true;
  }
  function activity(){if(responsive()){engaged=true;companion.wake(elapsed)}}
@@ -126,27 +132,31 @@
   compose.append(glow);
   glowTimer=setTimeout(clearGlow,470);
  }
- const mini=document.createElement('img');
- mini.src=options.mascot;mini.alt='';mini.draggable=false;mini.setAttribute('aria-hidden','true');mini.dataset.sunMiniGirl='';
+ const mini=document.createElement('div');
+ mini.setAttribute('aria-hidden','true');mini.inert=true;mini.dataset.sunMiniGirl='';
+ const pet=createMiniPet(mini,options,motion);
+ const meter=createContextMeter();
+ let refreshChatView=()=>{},contextLayout=false,contextOn=false;
  let miniOn=options.defaults.miniDragon,miniMode=options.defaults.miniDragonPosition;
  let miniPercent=options.defaults.miniDragonPercent,pointerX=null,miniFrame=0;
  function caretX(){
   const selection=document.getSelection();
-  if(!editor||!selection?.rangeCount||!editor.contains(selection.focusNode))return null;
+  if(!editor)return null;
   if(editor.matches('textarea')){
    if(!editor.createValueRange)return null;
    const offset=editor.selectionDirection==='backward'?editor.selectionStart:editor.selectionEnd;
    return editor.createValueRange(offset,offset).getClientRects()[0]?.left;
   }
+  if(!selection?.rangeCount||!editor.contains(selection.focusNode))return null;
   const range=document.createRange();
   range.setStart(selection.focusNode,selection.focusOffset);range.collapse(true);
   return range.getClientRects()[0]?.left??editor.getBoundingClientRect().left;
  }
  function positionMini(){
   miniFrame=0;
-  if(!miniOn||!valid||!compose?.isConnected||document.hidden||document.querySelector('dialog[open],[aria-modal=true]')||fonts.isEditing()){mini.remove();return}
+  if(!miniOn||!valid||!compose?.isConnected||document.hidden||contrast.matches||document.querySelector('dialog[open],[aria-modal=true]')||fonts.isEditing()){pet.mount(false);mini.remove();return}
   const rect=compose.getBoundingClientRect(),width=rect.width<400?42:52;
-  if(rect.width<100||rect.top<42||rect.top>innerHeight||rect.right<=0||rect.left>=innerWidth){mini.remove();return}
+  if(rect.width<100||rect.top<42||rect.top>innerHeight||rect.right<=0||rect.left>=innerWidth){pet.mount(false);mini.remove();return}
   if(!mini.isConnected)document.body.append(mini);
   const start=rect.left+3,end=rect.right-width-3;
   let left=start+(end-start)*miniPercent/100;
@@ -154,12 +164,16 @@
    const x=pointerX??caretX()??(rect.left+rect.width/2);
    left=Math.max(start,Math.min(end,x-width/2));
   }
-  mini.style.width=width+'px';mini.style.left=Math.round(left)+'px';mini.style.top=Math.round(rect.top+5)+'px'
+  mini.style.width=width+'px';mini.style.left=Math.round(left)+'px';mini.style.top=Math.round(rect.top+5)+'px';
+  mini.style.setProperty('--pet-width',width+'px');
+  pet.setRoom(left-start>end-left?start-left:end-left);
+  pet.mount(true);
  }
  function queueMini(){if(!document.hidden&&(miniOn||mini.isConnected)&&!miniFrame)miniFrame=requestAnimationFrame(positionMini)}
  const miniEvents=new AbortController(),miniListen={capture:true,passive:true,signal:miniEvents.signal};
  function trackPointer(e){
-  if(miniOn&&miniMode==='follow'&&compose?.contains(e.target)){pointerX=e.clientX;queueMini()}
+  pet.activity(false);
+  if(miniOn&&miniMode==='follow'&&!pet.sleeping()&&compose?.contains(e.target)){pointerX=e.clientX;queueMini()}
  }
  function trackCaret(){
   if(!miniOn||miniMode!=='follow'||!editor?.contains(document.activeElement))return;
@@ -168,6 +182,22 @@
  document.addEventListener('pointermove',trackPointer,miniListen);
  document.addEventListener('selectionchange',trackCaret,miniListen);
  document.addEventListener('input',trackCaret,miniListen);
+ for(const type of ['input','compositionstart','wheel','pointerdown','keydown','click']){
+  document.addEventListener(type,e=>{
+   const typing=editor?.contains(e.target);
+   if(type!=='click')pet.activity(typing&&(type==='input'||type==='compositionstart'||type==='keydown'));
+   if(!valid||!miniOn)return;
+   const button=e.target.closest?.('button');
+   if(type==='click'&&button&&compose.contains(button)&&button.closest('[data-composer-trailing-controls]')){
+    const action=icons.composerAction(button);
+    if(action==='send')pet.send();
+    if(action==='stop')pet.stopTurn();
+   }else if(type==='keydown'&&typing&&!e.isComposing&&!composing&&e.keyCode!==229){
+    if(e.key==='Enter'&&!e.shiftKey&&!e.repeat)pet.send();
+    if(e.key==='Escape'&&busy)pet.stopTurn();
+   }
+  },miniListen);
+ }
  document.addEventListener('scroll',queueMini,miniListen);
  window.addEventListener('resize',queueMini,miniListen);
  function useEditor(next){
@@ -234,6 +264,10 @@
   try{c.eyeLight=paintScene(c,original,key);return c}catch{c.width=c.height=0;return original}
  }
  function release(c){if(c&&c!==original)c.width=c.height=0}
+ function backgroundPercent(level,custom){
+  if(level==='custom')return custom;
+  return {off:0,soft:dark?25:22,standard:dark?38:35,strong:53}[level];
+ }
  function previewScene(c,choice){
   const key=phase(choice),image=key===rendered?art:source(key);
   c.width=336;c.height=420;
@@ -271,9 +305,9 @@
   queueMini();
   // Only the unambiguous visible composer can own a signal. Nested layout wrappers count once.
   const boxes=contrast.matches?[]:[...document.querySelectorAll(surface)].filter(el=>
-   el.clientWidth>100&&shown(el)&&el.querySelector(editorSelector)&&el.closest('main,[role=main],[data-app-shell-main-content-layout]'));
+   el.clientWidth>100&&shown(el)&&inView(el)&&el.querySelector(editorSelector)&&el.closest('main,[role=main],[data-app-shell-main-content-layout]'));
   const candidates=boxes.filter(el=>!boxes.some(inner=>inner!==el&&el.contains(inner)));
-  const box=candidates[0]||null;
+  let box=candidates.length===1?candidates[0]:null;
   let host=box?.closest('main,[role=main]')||box?.closest('[data-app-shell-main-content-layout]');
   if(host&&(!shown(host)||host.clientHeight<280))host=null;
   // Keep the artwork mounted while the native composer is being replaced.
@@ -296,7 +330,34 @@
   else if(changedPage&&stopControl)stale=stopControl;
   const unique=candidates.length===1&&!!activeEditor&&inView(activeEditor)&&
     !activeEditor.matches('[role=searchbox],[type=search]')&&!activeEditor.closest('[role=search],search');
-  if(changedPage||host!==main||box!==compose||activeEditor!==editor||valid!==unique)clearState();
+  // Only attach composer styling and actions to the same surface we accepted for input.
+  if(!unique)box=null;
+  const sides=host?[...document.querySelectorAll(sidebarRoots)].filter(visibleSidebarNode):[];
+  const outerSides=sides.filter(side=>!sides.some(other=>other!==side&&other.contains(side)));
+  const side=outerSides.length===1?outerSides[0]:null;
+  const sideHints=host&&!side?[...document.querySelectorAll('[data-sidebar-destination],[data-app-action-sidebar-thread-id]')]
+   .filter(n=>!n.closest('[data-app-navigation-rail]')&&visibleSidebarNode(n)):[];
+  const sideMismatch=outerSides.length>1||sideHints.length>0;
+  if(sideMismatch){
+   for(const node of outerSides)mark(node,'data-sun-native-region');
+   for(const hint of sideHints)mark(hint.closest('aside,[role=navigation],nav')||hint,'data-sun-native-region');
+  }
+  const inputHints=surface+',[data-composer-body],[data-thread-composer-backdrop],'+editorSelector;
+  const uncertainInputs=!unique&&thread&&host?.contains(thread)?[...host.querySelectorAll(inputHints)]
+   .filter(n=>shown(n)&&inView(n)&&!n.closest('search,[role=search]')&&!n.matches('[type=search],[role=searchbox]')):[];
+  const composerMismatch=!unique&&(candidates.length>0||uncertainInputs.length>0);
+  if(composerMismatch){
+   for(const node of [...candidates,...uncertainInputs])mark(node,'data-sun-native-region');
+  }
+  if(side)mark(side,'data-sun-sidebar');
+  if(host&&sideMismatch)mark(root,'data-sun-native-sidebar');
+  fonts?.compatibility(composerMismatch,sideMismatch);
+  const layoutChanged=changedPage||host!==main||box!==compose||activeEditor!==editor||valid!==unique;
+  if(layoutChanged)clearState();
+  const canMeasure=!!(host&&unique&&!sideMismatch&&contextOn&&ready&&!box.closest(editorSelector));
+  const contextChanged=canMeasure!==contextLayout;
+  contextLayout=canMeasure;
+  if(contextChanged&&!contextLayout)meter.clear();
   selected=selection;compose=box;valid=unique;
   shellPage=page;
   useEditor(valid?activeEditor:null);
@@ -321,10 +382,11 @@
     if(shared)size.observe(shared)
    }
   }
-  icons.use(host,box);
+  icons.use(host,box,side);
   if(!host){busy=false;stopControl=null;finish();return}
   const nextDark=root.matches('[data-theme=dark],.dark,[data-color-mode=dark]')||getComputedStyle(root).colorScheme==='dark';
   if(dark!==nextDark){dark=nextDark;dirty=true}
+  layer.style.setProperty('--sun-art',String(backgroundPercent(backgroundLevel,customOpacity)/100));
   mark(root,'data-sun-active');if(dark)mark(root,'data-sun-dark');
   changeScene(phase());
   if(clock)expand();
@@ -347,7 +409,8 @@
   }
   if(host.hasAttribute('data-sun-pos')||getComputedStyle(host).position==='static')mark(host,'data-sun-pos');
   mark(box,'data-sun-composer');
-  if(box&&inputFeedback&&(box.hasAttribute('data-sun-composer-pos')||getComputedStyle(box).position==='static'))mark(box,'data-sun-composer-pos');
+  mark(box?.closest('[data-thread-scroll-footer]'),'data-sun-composer-footer');
+  if(box&&(inputFeedback||contextLayout)&&(box.hasAttribute('data-sun-composer-pos')||getComputedStyle(box).position==='static'))mark(box,'data-sun-composer-pos');
   const clean=node=>{for(let p=node?.parentElement;p&&p!==host&&host.contains(p);p=p.parentElement){
     if(!p.closest(protectedArea)&&p.clientWidth>=host.clientWidth*.65&&p.clientHeight>=host.clientHeight*.5)mark(p,'data-sun-clear')
   }};
@@ -374,6 +437,8 @@
   if(active){mark(box,'data-sun-composer-busy');clearGlow();engaged=true}
   if(active&&!busy&&!whispers.retained())whispers.clear();
   const changed=busy!==active;busy=active;
+  if(changed||layoutChanged||contextChanged)refreshChatView();
+  if(contextLayout)meter.queue();
   // Stop disappearing is not proof of success. Never infer a celebration.
   if(!valid||!focused||motion.matches||document.hidden||!interaction||stale||(stops.length&&!active))companion.reset(elapsed);
   companion.signal(elapsed,busy);
@@ -432,7 +497,7 @@
   if(e.type==='focus'&&focused&&document.hasFocus())return;
   focused=e.type==='focus'||(e.type!=='blur'&&document.hasFocus());
   if(document.hidden){
-   cancelAnimationFrame(frame);frame=0;cancelAnimationFrame(miniFrame);miniFrame=0;mini.remove();
+   cancelAnimationFrame(frame);frame=0;cancelAnimationFrame(miniFrame);miniFrame=0;pet.mount(false);mini.remove();
   }
   suspendClock();clearState(options.privateOutput&&!document.hidden);sync();
  }
@@ -442,6 +507,7 @@
  // React to control or pane replacement before paint. Never observe character data.
  const observer=new MutationObserver(records=>{
   for(const r of records){
+   if(r.target.closest?.('[data-sun-context]'))continue;
    if(r.type==='attributes'){
     if(r.attributeName==='aria-current'||r.target===main||r.target===compose||r.target===editor||
        r.target.matches(surface+',main,[role=main],[data-app-shell-main-content-layout]')||r.target.contains(compose)||compose?.contains(r.target)&&!editor?.contains(r.target)){sync();return}
@@ -451,8 +517,12 @@
         (n.matches('button,'+editorSelector)||n.querySelector('button,'+editorSelector))))){sync();return}
   }
  });
- let testComposer=()=>'请从本地聊天内打开设置。';
- const fonts=createFonts({...options,testComposer:(...args)=>testComposer(...args),onWhisper:whispers.set,onIconStyle:icons.setMode,previewScene,onRoomStyle(level,feedback,enabled,environment,strength,interactive,follow,choice,palette,showMini,miniPosition,manualPercent){
+ let testComposer=()=>['请从本地聊天内打开设置。','Open settings from a local chat.'];
+ let fonts;
+ fonts=createFonts({...options,onContext(mode,lang){
+  contextOn=options.privateOutput&&mode!=='off';
+  meter.configure(mode,lang);
+ },createPreviewPet:node=>createMiniPet(node,options,motion,true),testComposer:(...args)=>testComposer(...args),onWhisper:whispers.set,onIconStyle:icons.setMode,previewScene,backgroundPercent,onRoomStyle(level,opacity,feedback,enabled,environment,strength,interactive,follow,choice,palette,showMini,miniPosition,manualPercent){
   miniOn=showMini;
   if(miniMode!==miniPosition)pointerX=null;
   miniMode=miniPosition;
@@ -463,7 +533,8 @@
   interaction=interactive;followPointer=follow;
   environmentMotion=environment;windStrength=strength;
   characterMotion=enabled;dirty=true;
-  backgroundLevel=level;inputFeedback=feedback;
+  customOpacity=opacity;backgroundLevel=level==='custom'&&opacity===0?'off':level;inputFeedback=feedback;
+  fx.style.opacity=level==='custom'?String(opacity/100):'';
   if(!feedback)clearGlow();
   sync();
  }});
@@ -473,20 +544,20 @@
  observer.observe(document.body,{subtree:true,childList:true,attributes:true,
   attributeFilter:['aria-current','data-app-shell-active-page','role','contenteditable','aria-labelledby','aria-label','aria-hidden','aria-disabled','aria-busy','hidden','inert','disabled','title','data-tooltip','data-composer-trailing-controls']});
  let timer=setInterval(()=>{if(!document.hidden){fonts.sync();sync()}},650);sync();fonts.sync();wakeDraw();
- const reset=()=>{clearState();dirty=true;sync()};motion.addEventListener('change',reset);contrast.addEventListener('change',reset);
+ const reset=()=>{clearState();pet.motionChanged();fonts.previewMotionChanged();dirty=true;sync()};motion.addEventListener('change',reset);contrast.addEventListener('change',reset);
  let closePrivateOutput;
  globalThis.sunroom={greet,...(options.sample||options.study?{armWhisper:whispers.arm,showWhisper:whispers.show,cancelWhisper:whispers.clear}:{}),state:(diagnostics=true)=>({canGreet:!greeted&&valid&&focused&&!document.hidden&&ready,
   ...(diagnostics?{iconKinds:icons.kinds()}:{}),editorReady:valid,composerStyled:!!compose?.hasAttribute('data-sun-composer'),
   ...(options.sample?{mode:view?.mode,alpha:view?.alpha,following:!!watching,interaction,followPointer}:{}),painted:!!clock,active:!!main,busy,composer:!!compose,css:!!style.sheet,characterMotion,characterReady:!!actor,environmentMotion,windStrength,environmentReady:!!wind,...fonts.state()}),
  fonts(...args){fonts.receive(...args);return this.state()},stop(){
-  closePrivateOutput?.();whispers.clear();fonts.stop();icons.stop();actor=null;wind=null;
+  closePrivateOutput?.();meter.clear();whispers.clear();fonts.stop();icons.stop();actor=null;wind=null;
   observer.disconnect();watch(null);bind(null);
   window.removeEventListener('blur',resume);window.removeEventListener('focus',resume);
   window.navigation?.removeEventListener('currententrychange',navigate);
   document.removeEventListener('visibilitychange',resume);
   clearInterval(timer);cancelAnimationFrame(frame);size.disconnect();motion.removeEventListener('change',reset);
   contrast.removeEventListener('change',reset);
-  useEditor(null);miniEvents.abort();cancelAnimationFrame(miniFrame);mini.remove();stage.remove();finish();style.remove();endFade();release(art);original?.close();delete globalThis.sunroom
+  useEditor(null);miniEvents.abort();cancelAnimationFrame(miniFrame);pet.mount(false);mini.remove();stage.remove();finish();style.remove();endFade();release(art);original?.close();delete globalThis.sunroom
  }};
  if(options.privateOutput){
   // Only the launcher's isolated-world object handle receives this port.
@@ -529,12 +600,25 @@
    const thread=page&&rows.length<=1&&(fromRow||(!rows.length&&mark?.responseUpdateHost==='local'&&mark.responseUpdateThread))||'';
    const matching=thread&&mark?.responseUpdateHost==='local'&&allVisibleFrom(marks,thread);
    const turn=matching?mark.responseUpdateTurn:'';
+   const composerPage=compose?.closest('[data-app-shell-active-page]');
+   const samePage=(!composerPage||composerPage===page)&&(!last||matching);
+   const eligible=!!(contextLayout&&samePage&&turn&&!document.hidden&&compose?.isConnected&&editor?.isConnected);
    const key=JSON.stringify([thread,turn,document.hidden]);
    if(key!==viewKey||lastPage!==page){viewKey=key;lastPage=page;epoch++;if(sharedLine){sharedLine=null;whispers.clear()}}
-   return {chat:thread,turn,epoch,dismissed,hasRetained:!!sharedLine,visible:!!page&&!document.hidden,busy,final:!!(matching&&mark&&
-    last.matches('[data-final-response]'))}
+   const final=!!(matching&&mark&&last.matches('[data-final-response]'));
+   if(!page||!valid){
+    pet.update('',false,'',false);
+   }else if(miniOn&&!document.hidden){
+    const status=matching?last.closest('[data-talvt-turn-state]')?.dataset.talvtTurnState:null;
+    if(status==='interrupted'||status==='failed'||status==='error')pet.stopTurn();
+    pet.update(samePage?thread:'',!!(samePage&&thread&&(status==='in_progress'||busy&&stopControl?.isConnected)),
+               turn,final&&(!status||status==='complete'||status==='completed'));
+   }
+   const context=meter.track(eligible?compose:null,editor,epoch);
+   return {chat:thread,turn,epoch,context,contextPending:context&&meter.pending(),dismissed,hasRetained:!!sharedLine,visible:!!page&&!document.hidden,busy,final}
   }
   let sharedLine=null,dismissed=null,lastDrawn=null;
+  refreshChatView=view;
   const attachments='[data-composer-attachment-pill],[data-attachment-id],[data-appshot-attachment],[data-office-selection-chip],[data-dependency-chip],[data-composer-attachments-row]:not(:empty),[data-visible-attachments=true]';
   // Codex renders an unaccepted prediction, including its mention icons, inside the editor.
   const prediction='span[data-cumberbatch][inert][aria-hidden=true]';
@@ -557,25 +641,28 @@
   }
   function canTest(chat,expected=''){
    const v=view();
-   if(closed||!valid||!v.visible||!v.turn||v.chat!==chat||!document.hasFocus())return '请回到有消息的本地聊天再测试。';
-   if(v.busy||compose.querySelector('[data-sun-stop]'))return '当前任务还在进行，等它结束后再测试。';
+   if(closed||!valid||!v.visible||!v.turn||v.chat!==chat||!document.hasFocus())return ['请回到有消息的本地聊天再测试。','Return to a local chat that already has a message, then test again.'];
+   if(v.busy||compose.querySelector('[data-sun-stop]'))return ['当前任务还在进行，等它结束后再测试。','Wait for the current task to finish, then test again.'];
    if(compose.closest(attachments)||[...compose.querySelectorAll(attachments)].some(outsidePrediction)||
       [...editor.querySelectorAll('[contenteditable=false],img,[data-node-view-wrapper]')].some(outsidePrediction))
-    return '输入框里有附件或引用，请先处理后再测试。';
-   if(draftText()!==expected||(!expected&&[...editor.querySelectorAll('p+p')].some(outsidePrediction)))return '输入框已有草稿，请先处理后再测试。';
+    return ['输入框里有附件或引用，请先处理后再测试。','Send or remove the attachments or references in the composer, then test again.'];
+   if(draftText()!==expected||(!expected&&[...editor.querySelectorAll('p+p')].some(outsidePrediction)))return ['输入框已有草稿，请先处理后再测试。','Send or clear your draft before testing.'];
    return '';
   }
   async function sendTest(chat,line,current){
-   const prompt='晴空之室收尾气泡连接测试。请调用 sunroom_whisper 的 whisper 工具一次，phase 选 closing，text 填「'+line+'」。然后简短结束本轮。';
+   const prompt=fonts.translate(
+    '晴空之室收尾气泡连接测试。请调用 sunroom_whisper 的 whisper 工具一次，phase 选 closing，text 填「'+line+'」。然后简短结束本轮。',
+    'Sunroom closing whisper test. Call the whisper tool from sunroom_whisper once with phase set to closing and text set to this exact marker: “'+line+'”. Then finish with a short reply.'
+   );
    const reason=canTest(chat);
    if(reason)return reason;
    const box=editor,initial=view().epoch;
    box.focus({preventScroll:true});
-   if(!document.execCommand('insertText',false,prompt))return '当前输入框无法填入测试消息。';
+   if(!document.execCommand('insertText',false,prompt))return ['当前输入框无法填入测试消息。','The test message could not be inserted into the composer.'];
    for(let i=0;i<12;i++){
     await new Promise(r=>setTimeout(r,40));
     if(!current()||editor!==box||document.activeElement!==box||view().epoch!==initial||canTest(chat,prompt))
-     return '输入框或聊天已变化，已停止自动发送。';
+     return ['输入框或聊天已变化，已停止自动发送。','The composer or chat changed. Automatic sending stopped.'];
     const buttons=[...compose.querySelectorAll('[data-composer-trailing-controls] button')].filter(b=>
      shown(b)&&inView(b)&&icons.composerAction(b)==='send'&&!b.matches(':disabled,[aria-disabled=true],[aria-busy=true]'));
     if(buttons.length===1){buttons[0].click();return ''}
@@ -587,12 +674,16 @@
   const guard=new MutationObserver(redrawGuard);
   guard.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:[
    'data-app-shell-active-page','data-app-action-sidebar-thread-active','data-app-action-sidebar-thread-id',
-   'data-response-update-thread','data-response-update-turn','data-response-update-host']});
-  function moved(){epoch++;sharedLine=null;whispers.clear()}
+   'data-app-action-sidebar-thread-host-id','data-response-update-thread','data-response-update-turn','data-response-update-host','data-final-response','data-talvt-turn-state']});
+  function moved(){epoch++;meter.clear();sharedLine=null;whispers.clear()}
   window.navigation?.addEventListener('currententrychange',moved);
   document.addEventListener('visibilitychange',moved);
   closePrivateOutput=()=>{closed=true;cancel();guard.disconnect();window.navigation?.removeEventListener('currententrychange',moved);document.removeEventListener('visibilitychange',moved)};
-  return Object.freeze({view,connectionRequest:fonts.connectionRequest,connectionReply:fonts.connectionReply,finalSeen(chat,turn){
+  return Object.freeze({view,connectionRequest:fonts.connectionRequest,connectionReply:fonts.connectionReply,context(chat,expected,usage){
+   if(closed)return false;
+   const v=view();
+   return !!(v.context&&v.visible&&v.chat===chat&&v.epoch===expected&&meter.receive(expected,usage))
+  },finalSeen(chat,turn){
    const v=view();if(!chat||v.chat!==chat||v.turn===turn&&v.busy)return false;
    return [...document.querySelector(activePage).querySelectorAll('[data-final-response][data-response-update-turn]')].some(n=>
     n.dataset.responseUpdateThread===chat&&n.dataset.responseUpdateTurn===turn&&n.dataset.responseUpdateHost==='local')

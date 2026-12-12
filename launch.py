@@ -158,7 +158,8 @@ def theme(exe,probe=False):
     detail='已识别到可加载主题的页面，但主题未就绪' if renderer.saw_theme_page else '尚未发现可加载主题的页面'
     raise StartupError('已收到窗口列表，启动等待结束：'+detail)
    editing=any(isinstance(r,dict) and r.get('editing') for r in results)
-   time.sleep(.25 if editing or renderer.chat_relay and renderer.values['whisperMode']!='off' else .7 if probe or last=='waiting' else 1.2)
+   fast=editing or renderer.context_usage.pending or renderer.chat_relay and renderer.values['whisperMode']!='off'
+   time.sleep(.25 if fast else .7 if probe or last=='waiting' else 1.2)
   if not loaded:
    code=p.proc.poll()
    detail='通信管道已关闭' if code is None else f'启动进程退出码 {code}'
