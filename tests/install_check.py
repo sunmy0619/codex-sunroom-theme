@@ -102,7 +102,13 @@ def main():
         new_shortcut = shortcut.read_bytes()
         assert not legacy_shortcut.exists()
         # The link must preserve the Unicode install path, including the Chinese folder name.
-        assert str(folder / ICON).encode('utf-16-le') in new_shortcut
+        if sys.platform == 'darwin':
+            import subprocess
+            assert str(folder / 'start.py').encode('utf-8') in new_shortcut
+            assert shortcut.stat().st_mode & 0o777 == 0o700
+            subprocess.run(['/bin/sh', '-n', shortcut], check=True)
+        else:
+            assert str(folder / ICON).encode('utf-16-le') in new_shortcut
         install.install()
         assert all(digest((folder / n).read_bytes()) == h for n, h in current['files'].items())
         assert prefs.read_bytes() == original and shortcut.read_bytes() == new_shortcut
@@ -121,7 +127,7 @@ def main():
         assert not shortcut.exists() and prefs.read_bytes() == original
         assert not any((folder / n).exists() for n in current['files'])
         assert digest(chosen_art.read_bytes()) == art_digest
-        print(f'PASS first install, cloud icon, repeat, legacy name migration, {2 * write_count} induced failures, '
+        print(f'PASS first install, desktop entry, repeat, legacy name migration, {2 * write_count} induced failures, '
               'rollback, removal, legacy preference and local art retention')
 
 

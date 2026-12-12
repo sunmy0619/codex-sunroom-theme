@@ -72,7 +72,7 @@ def payload(sample=False,*,study=False,private_output=False):
  except FileNotFoundError:mascot='data:image/png;base64,'+base64.b64encode((here/'mascot.png').read_bytes()).decode('ascii')
  options=dict(mascot=mascot,anchoredArt=anchored,study=study,privateOutput=private_output,originals=local_faces(),families=fontprefs.inventory(),defaults=fontprefs.DEFAULT,sample=sample,css=theme,
               icons=(here/'icons.svg').read_text('utf-8-sig'))
- options.update(miniPoses=poses,miniCSS=(here/'minipet.css').read_text('utf-8-sig'))
+ options.update(whisperAvailable=sys.platform!='darwin',miniPoses=poses,miniCSS=(here/'minipet.css').read_text('utf-8-sig'))
  return js+'('+json.dumps(css)+',"'+img+'",'+panel+','+icons+','+json.dumps(options).replace('<',r'\u003c')+','+whisper+','+companion+','+character+','+environment+','+scenes+','+wings+','+pet+','+meter+')'
 def accepted(url):
  u=urlsplit(url)
@@ -84,6 +84,7 @@ class Rooms:
   self.refresh_pages_at=0
   self.saw_theme_page=False
   self.values,self.warning=fontprefs.read()
+  if sys.platform=='darwin':self.values['whisperMode']='off'
   self.revision=1
   self.context_usage=ContextUsage()
   self.context_sent={}
@@ -219,6 +220,7 @@ class Rooms:
   return self.evaluate(session,context,'globalThis.sunroom?.showWhisper?.(...'+args+') === true')
  def save_preferences(self,request,base_revision):
   if type(request) is not dict:return False
+  if sys.platform=='darwin' and request.get('whisperMode','off')!='off':return False
   policy=any(key.startswith('whisper') for key in request)
   if policy and (type(base_revision) is not int or not 1<=base_revision<=self.revision):return 'conflict'
   if policy and base_revision<self.whisper_revision:

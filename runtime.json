@@ -3,16 +3,16 @@
   "files": {
     "sunroom.ico": "bd8c420a37d2776c8c520c661f286d960e4835026957030f4db111666c2e3f8d",
     "start.py": "e1a4f143c7de0e9a042daf6731ec50dfef4d5cbfd0cb7c2551b46f52e44e0199",
-    "launch.py": "baac1f8a86dc91267c223bb7062b3f1c48ff7a1ef0f27ce2a471b6b297f437fd",
-    "engine.py": "6fee6acbfadba3d356313b6ae4b2a8d208c1fa33619fc10f21d546bbff48c05c",
+    "launch.py": "aaada8af7bd48332e8d6ba62b5cbba636d8c794cdc31457dd2b89d88b60806fe",
+    "engine.py": "385ef91a6c958b988e3c87361d1f200359200a402d4444d682307f9d243e902b",
     "transport.py": "23a2910da1fe187624c8adbc9dc1adabd40e23d257cb3f22044f24ea3d7cbaf8",
-    "fontprefs.py": "e622283ed7d6062a5a55d206e48384ced64967889569d83bd59370d95e33718d",
+    "fontprefs.py": "1db27abf0492285633df7c01fc207c8391dceea7e4310560efe050f126aa9b6c",
     "chatrelay.py": "04a2d3e2f2a0d46bdb49b88d39d05438ea602eee4dd4c7a24415664cb1e633a0",
     "chatmute.py": "0885324de41396e5c24f065b469aa26ba6c952ca3392b1f229dd9a5b8e20e651",
     "whisper.py": "a0502fe65c8c2eb712d02bf457a51745ed0f35d9b8994c3dc67ebeee0d1436cc",
     "room.js": "76217ee5abeaf0536a7dbe381b3996de21a4d65d8b0e734378f12fb15fd3b659",
     "room.css": "de68f57132b46712f7f3c65758d8fdebf0c3152978f71c338cd5422be4eae417",
-    "fonts.js": "c5d451f97862948f6aaee214f04e419e25d1e2a5f03ffab8f050d8b6017edc1f",
+    "fonts.js": "79fdc2009bdd7f55025fb1d3f33fbc003d2a0a8e969af52f1d5e65b48d47a121",
     "fonts.css": "5d9c1256f4369df2597394ba6d04c1eba26dfd85bf0a9a3e6bd1a1c54dad8ebc",
     "icons.js": "1a204cfa71bbd11931c5aaf6f0b4ba715faee310fd13cc53bebf88084b68bf44",
     "icons.svg": "222f20d71716cd0e8923fca02d649544708c9a67d4dc2e1206239f4828a76fd5",
@@ -44,8 +44,8 @@
     "mini-stroll-cycle.webp": "918532175951680c1844ae0b0448bd802e316c8aa3902b6af15b8e6c557d4790",
     "mini-turn-cycle.webp": "f871ff89ac006c14780192a133c545634ae753831dd0e3c3a9b7637bde9cac41",
     "mini-wave.webp": "048f2757f72e5e6cefddd6cb7af62e9b8ac736e091f8f5ea733ef187ca53f537",
-    "contextusage.py": "186606fca3816719e502c9a119b37babe380a1c6a37e5d00513ee529342f872f",
+    "contextusage.py": "cccf9b8fc06b086e2bfc4555d6910d82826deefbf14b2fca51628313a0d33fc0",
     "contextmeter.js": "3a1969edcb21800c3eafc87398ac5e5f79ca920d50c3a35605bd8e3e5d82677b",
-    "macos.py": "b4413927e92745cb493b45893a5b6b21d6b45f7541daf86c53eb7d14ca586ca3"
+    "macos.py": "ca27cd4a644889e95df92fb036983c58b3cd4835e7a11abd4c519692b5f11238"
   }
 }

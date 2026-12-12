@@ -3,6 +3,7 @@ import ctypes as C
 import functools
 import json
 import os
+import sys
 from pathlib import Path
 import tempfile
 
@@ -23,6 +24,9 @@ def valid_name(value):
 
 @functools.lru_cache(maxsize=1)
 def inventory():
+    if sys.platform == 'darwin':
+        from macos import font_families
+        return [[name] for name in font_families() if valid_name(name) and not name.startswith('.')]
     # GDI+ can return localized aliases for the same installed family.
     result = {}
     try:

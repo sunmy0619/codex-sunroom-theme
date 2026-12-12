@@ -3,7 +3,6 @@ import argparse
 from contextlib import contextmanager
 import hashlib
 import json
-import msvcrt
 import os
 from pathlib import Path
 import re
@@ -15,8 +14,9 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 STATE = '.sunroom-install.json'
-SHORTCUT = '晴空之室.lnk'
-LEGACY_SHORTCUT = '晴空之室 · 本地候选.lnk'
+MAC = sys.platform == 'darwin'
+SHORTCUT = '晴空之室.command' if MAC else '晴空之室.lnk'
+LEGACY_SHORTCUT = '晴空之室 · 本地候选.command' if MAC else '晴空之室 · 本地候选.lnk'
 ICON = 'sunroom.ico'
 
 
@@ -25,6 +25,8 @@ def digest(raw):
 
 
 def reparse(path):
+    if MAC:
+        return path.is_symlink()
     try:
         return bool(path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
     except FileNotFoundError:
@@ -58,6 +60,8 @@ def replace(path, prior, data):
     try:
         if read(path) != prior:
             raise ValueError(f'文件已变化：{path.name}')
+        if MAC and path.name in (SHORTCUT, LEGACY_SHORTCUT):
+            tmp.chmod(0o700)
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -104,6 +108,9 @@ def powershell(script, **settings):
 
 
 def shortcut_bytes(folder, icon=None):
+    if MAC:
+        from macos import shortcut
+        return shortcut(folder)
     pythonw = Path(sys.executable).with_name('pythonw.exe')
     if not pythonw.is_file():
         raise FileNotFoundError('找不到同版本 pythonw.exe')
@@ -203,6 +210,12 @@ class Installation:
         if reparse(self.folder) or not self.link.parent.is_dir():
             raise ValueError('安装位置或桌面无效')
         self.folder.mkdir(exist_ok=True)
+        if MAC:
+            from macos import exclusive
+            with exclusive(self.folder):
+                yield
+            return
+        import msvcrt
         lock = self.folder / '.sunroom-install.lock'
         if reparse(lock):
             raise ValueError('安装锁无效')
@@ -242,7 +255,7 @@ class Installation:
                 if current is not None and name not in previous:
                     raise ValueError(f'同名文件来源未知：{name}')
                 changes.append((path, current, payload.get(name)))
-            reuse_link = link is not None and link_path == self.link and (ICON in files) == (ICON in previous)
+            reuse_link = not MAC and link is not None and link_path == self.link and (ICON in files) == (ICON in previous)
             new_link = link if reuse_link else shortcut_bytes(self.folder, ICON if ICON in files else None)
             links = shortcut_changes(link_path, link, self.link, new_link)
             identifier = old['backup'] if old else None
@@ -308,9 +321,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('check', 'install', 'rollback', 'remove-shortcut', 'uninstall'))
     action = parser.parse_args().action
-    if sys.platform != 'win32' or sys.version_info < (3, 11):
-        parser.error('需要 Windows 和 Python 3.11 或更新版本')
-    if action in ('check', 'install'):
+    if sys.platform not in ('win32', 'darwin') or sys.version_info < (3, 11):
+        parser.error('需要 macOS 或 Windows，以及 Python 3.11 或更新版本')
+    if MAC:
+        from macos import client
+        if action in ('check', 'install'):
+            spec = client()
+            print('已验证 Mac 版 Codex。相关进程数', spec['running'])
+            if action == 'check':
+                return
+        folder = Path.home() / 'Library' / 'Application Support' / 'Sunroom'
+        if action == 'install':
+            folder.parent.mkdir(parents=True, exist_ok=True)
+        desktop = Path.home() / 'Desktop'
+    else:
+        folder = Path(os.environ['LOCALAPPDATA']) / 'SunroomCandidate'
+        desktop = Path(powershell("[Environment]::GetFolderPath('DesktopDirectory')"))
+    if not MAC and action in ('check', 'install'):
         from launch import client
         spec = client()
         if not Path(sys.executable).with_name('pythonw.exe').is_file():
@@ -318,15 +345,20 @@ def main():
         print('已识别微软商店 Codex。相关进程数', spec['running'])
         if action == 'check':
             return
-    folder = Path(os.environ['LOCALAPPDATA']) / 'SunroomCandidate'
-    desktop = Path(powershell("[Environment]::GetFolderPath('DesktopDirectory')"))
     setup = Installation(folder, desktop)
     if action in ('install', 'rollback'):
         getattr(setup, action)()
     else:
         setup.remove(uninstall=action == 'uninstall')
     print('完成', action)
+    if MAC and action == 'install':
+        print('请先按 ⌘Q 完全退出 ChatGPT，再双击桌面的「晴空之室.command」。')
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        if not MAC:
+            raise
+        raise SystemExit(f'未完成：{error}') from None

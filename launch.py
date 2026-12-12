@@ -1,18 +1,25 @@
 """User-launched, per-process theme. No TCP listener, persistent debugger or copy of Codex."""
-import queue,ctypes,os,sys,subprocess,time,json,winreg,datetime
-from ctypes import wintypes
+import queue,ctypes,os,sys,subprocess,time,json,datetime
 from pathlib import Path
 from engine import Rooms, Pipes, here
 from transport import WindowListTimeout
-K=ctypes.WinDLL('kernel32',use_last_error=True)
-K.CreateMutexW.restype=K.OpenEventW.restype=ctypes.c_void_p
-K.CloseHandle.argtypes=K.SetEvent.argtypes=[ctypes.c_void_p]
+MAC=sys.platform=='darwin'
+if MAC:
+ import macos
+else:
+ import winreg
+ from ctypes import wintypes
+ K=ctypes.WinDLL('kernel32',use_last_error=True)
+ K.CreateMutexW.restype=K.OpenEventW.restype=ctypes.c_void_p
+ K.CloseHandle.argtypes=K.SetEvent.argtypes=[ctypes.c_void_p]
 def notice(msg,mode=64):
+ if MAC:return macos.notice(msg)
  return ctypes.windll.user32.MessageBoxW(None,msg,'晴空之室 · Codex',mode|0x10000)
 def log(text):
  try:(here/'state.txt').write_text(datetime.datetime.now().isoformat(timespec='seconds')+' '+text,encoding='utf8')
  except OSError:pass
 def client():
+ if MAC:return macos.client()
  script=r"""
 $ErrorActionPreference='Stop'
 $env:PSModulePath="$PSHOME\Modules;"+$env:PSModulePath
@@ -34,6 +41,7 @@ def auto():
    return winreg.QueryValueEx(key,'CloudWindowCodex')[0]=='"'+str(legacy())+'"'
  except OSError:return False
 def suspend():
+ if MAC:return False
  h=K.OpenEventW(2,False,r'Local\CloudWindowCodexV1')
  if not h:return False
  try:return bool(K.SetEvent(h))
@@ -45,6 +53,7 @@ WINDOW_APPEAR_SECONDS=180
 
 def visible_process_window(pid):
  """Observe visible top-level windows owned by this PID, without reading their titles."""
+ if MAC:return None
  user=ctypes.WinDLL('user32',use_last_error=True)
  callback_type=ctypes.WINFUNCTYPE(wintypes.BOOL,wintypes.HWND,wintypes.LPARAM)
  user.EnumWindows.argtypes=[callback_type,wintypes.LPARAM]
@@ -188,6 +197,15 @@ def main():
  if '--check' in sys.argv:
   spec=client();print('verified package',spec['exe'],'existing processes',spec['running'],flush=True)
   theme(spec['exe'],True);return
+ if MAC:
+  try:
+   with macos.exclusive(here):
+    spec=client()
+    if spec['running']:
+     raise StartupError('ChatGPT 或 Codex 正在运行，请保存工作并按 ⌘Q 完全退出，然后重新打开晴空之室。')
+    theme(spec['exe'])
+  except ValueError as error:raise StartupError(str(error)) from None
+  return
  lock=K.CreateMutexW(None,False,r'Local\SunroomEmbeddedV2')
  if not lock:raise OSError()
  if ctypes.get_last_error()==183:

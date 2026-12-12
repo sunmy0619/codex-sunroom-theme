@@ -1,4 +1,4 @@
-(function createFonts({families,originals={},defaults,css,mascot,sample,study,privateOutput,onWhisper,onIconStyle,onRoomStyle,onContext,backgroundPercent,previewScene,createPreviewPet,testComposer}){
+(function createFonts({families,originals={},whisperAvailable=true,defaults,css,mascot,sample,study,privateOutput,onWhisper,onIconStyle,onRoomStyle,onContext,backgroundPercent,previewScene,createPreviewPet,testComposer}){
 
  function resolveLanguage(choice){
   if(choice==='en'||choice==='zh-CN')return choice;
@@ -156,7 +156,11 @@
   const button=e.target.closest('button[data-pose]');
   if(button&&dlg.open&&!$('#pane-dragon').hidden){fitPreview();previewPet.play(button.dataset.pose)}
  };
- const tabs=Array.from(panel.querySelectorAll('[role=tab]'));
+ if(!whisperAvailable){
+  $('#tab-whispers').hidden=$('#pane-whispers').hidden=true;
+  $('#pane-whispers').inert=true;
+ }
+ const tabs=Array.from(panel.querySelectorAll('[role=tab]:not([hidden])'));
  function selectTab(tab){
   for(const b of tabs){const selected=b===tab;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;$('#'+b.getAttribute('aria-controls')).hidden=!selected}
   $('#reset').hidden=tab.id!=='tab-fonts';$('.scroll').scrollTop=0;
@@ -174,8 +178,8 @@
  $('style').textContent=css;
  const keys=['ui','body','code'];
  let follow=t('跟随 Codex','Use Codex default');
- const preferred=['Microsoft YaHei','DengXian','KaiTi','SimSun','FangSong','LXGW WenKai','Source Han Serif SC','Segoe UI','Georgia'];
- const mono=['Consolas','Cascadia Mono','Cascadia Code','JetBrains Mono','Courier New','Lucida Console'];
+ const preferred=['PingFang SC','Songti SC','Hiragino Sans GB','Microsoft YaHei','DengXian','KaiTi','SimSun','FangSong','LXGW WenKai','Source Han Serif SC','Segoe UI','Georgia'];
+ const mono=['Menlo','Monaco','Consolas','Cascadia Mono','Cascadia Code','JetBrains Mono','Courier New','Lucida Console'];
  if(!families.length){
   // FontFace.local fails for unavailable names, unlike document.fonts.check().
   for(const name of [...preferred,...mono]){

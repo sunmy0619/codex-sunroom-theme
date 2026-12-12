@@ -121,7 +121,9 @@ class ContextUsage:
         if not path.name.startswith('rollout-') or not path.name.endswith('-' + chat + '.jsonl'):
             return None
         roots = (home / 'sessions', home / 'archived_sessions')
-        if not any(path.is_relative_to(root) for root in roots):
+        # macOS also spells /private/var as /var. Accept the configured home
+        # before resolving the path and still require a canonical session root.
+        if not any(path.is_relative_to(root) or path.is_relative_to(self.home / root.name) for root in roots):
             return None
         resolved = path.resolve(strict=True)
         if resolved.name == path.name and any(resolved.is_relative_to(root) for root in roots):

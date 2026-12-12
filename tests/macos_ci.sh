@@ -4,6 +4,11 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" = true && "$(uname -sm)" = 'Darwin arm64' ]]
 cd "$(dirname "$0")/.."
 scratch="$(mktemp -d "$RUNNER_TEMP/sunroom.XXXXXXXX")"
+python3 -B tests/context_check.py
+python3 -B tests/startup_check.py
+python3 -B tests/install_check.py
+python3 -B tests/macos_check.py
+python3 -B tests/smoke.py --edge '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 mount="$scratch/installer"
 mkdir "$mount"
 trap 'hdiutil detach "$mount" -quiet || true' EXIT
@@ -23,8 +28,15 @@ for key in CFBundleExecutable CFBundleShortVersionString LSMinimumSystemVersion;
 done
 
 # Work on a disposable copy, leaving the mounted installer unchanged.
-client="$scratch/ChatGPT.app"
+export HOME="$scratch/临时 用户"
+mkdir -p "$HOME/Applications" "$HOME/Desktop"
+client="$HOME/Applications/ChatGPT.app"
 /usr/bin/ditto "$app" "$client"
+python3 -B manage.py check
+python3 -B manage.py install
+installed="$HOME/Library/Application Support/Sunroom"
+test -x "$HOME/Desktop/晴空之室.command"
+cd "$installed"
 python3 -B -u - "$client" <<'PY'
 from pathlib import Path
 import sys, time
@@ -52,3 +64,9 @@ finally:
     pipe.endtest()
     pipe.close()
 PY
+python3 -I -B start.py --check
+cd - >/dev/null
+python3 -B manage.py uninstall
+test ! -e "$HOME/Desktop/晴空之室.command"
+test ! -e "$installed/start.py"
+echo 'PASS installed macOS launcher, isolated startup and removal'
