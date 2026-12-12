@@ -70,12 +70,26 @@ class ContextCheck(unittest.TestCase):
         self.assertEqual(self.append(line('response_item', text=count(33, 500).decode())), (0, 500))
         self.assertEqual(self.append(line('event_msg', type='item_completed', item=json.loads(count(33, 500)))), (0, 500))
         self.assertIsNone(self.append(line('event_msg', type='token_count', info=None)))
-        for used, window in [(1, None), (False, 500), (1, 0), (-1, 10), (4.5, 9), (2, 2**54)]:
+        for used, window in [(False, 500), (1, 0), (-1, 10), (4.5, 9), (2, 2**54)]:
             self.assertIsNone(self.append(count(used, window)))
         self.a.write_bytes(count(1, 20))
         self.assertEqual(self.reader.read(self.chat), (1, 20))
         self.a.unlink()
         self.assertIsNone(self.reader.read(self.chat))
+
+    def test_partial_measurements_and_unavailable_file(self):
+        self.assertEqual(self.append(count(2900, None)), (2900, None))
+        self.assertEqual(self.reader.packet(self.chat), (2900, None))
+        self.assertEqual(self.append(count(0, None)), (0, None))
+        self.assertIsNone(self.append(line('event_msg', type='token_count', info=dict(
+            total_token_usage=dict(total_tokens=7000), model_context_window=8000))))
+        self.assertIsNone(self.reader.packet(self.chat))
+        self.a.unlink()
+        self.assertEqual(self.reader.packet(self.chat), 'unavailable')
+        self.a.write_bytes(count(2, 5))
+        self.reader.retry_at[self.chat] = 0
+        self.assertEqual(self.reader.read(self.chat), (2, 5))
+        self.assertNotIn(self.chat, self.reader.retry_at)
 
     @unittest.skipUnless(sys.platform == 'win32', 'Windows drive paths')
     def test_extended_drive_paths(self):
@@ -194,7 +208,7 @@ class ContextCheck(unittest.TestCase):
         def output(target, action, args):
             self.assertEqual(target, port)
             if 'this.view()' in action:
-                return dict(chat=self.chat, turn='t', epoch=3, visible=True, context=True)
+                return dict(chat='', turn='', epoch=3, visible=True, context=True, contextChat=self.chat)
             self.assertIn('this.context(', action)
             events.append(args)
             return True

@@ -11,7 +11,7 @@
  const t=(zh,en)=>language==='en'?en:zh;
  function hide(){tip.remove()}
  function show(){
-  if(!chip.isConnected||!value)return;
+  if(!chip.isConnected)return;
   if(!tip.isConnected)document.body.append(tip);
   const r=chip.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
   const x=Math.max(6,Math.min(innerWidth-w-6,r.left+(r.width-w)/2));
@@ -27,21 +27,37 @@
  chip.onkeydown=e=>{if(e.key==='Escape'){hide();e.stopPropagation()}};
  function render(){
   label.textContent=t('上下文','Context');
-  const [used,total]=value||[0,1],remaining=total-used,ratio=used/total*100;
-  const pct=value?Math.round(ratio)+'%':'—';
-  percent.textContent=pct;
+  const [used,total]=Array.isArray(value)?value:[null,null];
+  const title=t('上下文窗口','Context window');
+  const ratio=total?used/total*100:0;
   ring.style.setProperty('--sun-used',ratio+'%');
-  counts.textContent=value?short(used)+' / '+short(total):'';
-  left.textContent=value?t('剩余 '+short(remaining),short(remaining)+' left'):'';
-  const details=value?[
-   t('上下文窗口','Context window')+'  ·  '+pct,
-   t('已用 ','Used ')+number.format(used)+' / '+number.format(total)+' tokens',
-   t('剩余 ','Remaining ')+number.format(remaining)+' tokens'
-  ]:[t('等待 Codex 更新上下文用量','Waiting for Codex context usage')];
+  slot.toggleAttribute('data-unmeasured',!total);
+  counts.textContent=left.textContent='';
+  let details;
+  if(total){
+   const remaining=total-used,pct=Math.round(ratio)+'%';
+   percent.textContent=pct;
+   counts.textContent=short(used)+' / '+short(total);
+   left.textContent=t('剩余 '+short(remaining),short(remaining)+' left');
+   details=[title+'  ·  '+pct,
+    t('已用 ','Used ')+number.format(used)+' / '+number.format(total)+' tokens',
+    t('剩余 ','Remaining ')+number.format(remaining)+' tokens'];
+  }else if(used!==null){
+   percent.textContent=t('上限未知','Limit unknown');
+   if(used)counts.textContent=t('最近记录 ','Last count ')+short(used);
+   details=[title, ...(used?[t('最近记录 ','Last count ')+number.format(used)+' tokens']:[]),
+    t('Codex 未提供窗口上限，无法计算占比。','Codex did not report a window limit for this chat.')];
+  }else if(value==='unavailable'){
+   percent.textContent=t('暂无记录','No data');
+   details=[title,t('暂时读不到这条聊天的本地记录。','Local usage for this chat is unavailable.'),
+    t('晴空之室会自动重试。','Sunroom will retry automatically.')];
+  }else{
+   percent.textContent=t('待更新','Pending');
+   details=[title,t('正在等待 Codex 报告本轮用量。','Waiting for Codex to report usage for this turn.')];
+  }
   chip.setAttribute('aria-label',details.join(', '));
   tip.textContent=details.join('\n');
-  if(!value)hide();
-  else if(tip.isConnected)show();
+  if(tip.isConnected)show();
  }
  // Use the free space between controls only when it is clear of the editor.
  // A single-line composer or a crowded toolbar gets its own row in normal flow.
@@ -104,8 +120,9 @@
  }
  function receive(id,usage){
   if(!box||epoch!==id)return false;
-  if(usage!==null&&(!Array.isArray(usage)||usage.length!==2||!usage.every(Number.isSafeInteger)||
-      usage[0]<0||usage[1]<=0||usage[0]>usage[1]))return false;
+  if(usage!==null&&usage!=='unavailable'&&(!Array.isArray(usage)||usage.length!==2||
+     !Number.isSafeInteger(usage[0])||usage[0]<0||usage[1]!==null&&
+     (!Number.isSafeInteger(usage[1])||usage[1]<=0||usage[0]>usage[1])))return false;
   value=usage;render();queue();return true;
  }
  return {configure,track,receive,queue,clear,pending:()=>value===undefined};
