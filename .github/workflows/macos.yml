@@ -21,5 +21,13 @@ jobs:
           python-version: '3.11'
       - name: Identify the test environment
         run: sw_vers && uname -m && python3 --version
-      - name: Check the Mac ZIP, simulate chats and launch the signed desktop app
+      - name: Check the Mac ZIP, signed client and offline chat windows
         run: bash tests/macos_ci.sh
+      - name: Save synthetic chat screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: sunroom-mac-offline
+          path: ${{ runner.temp }}/sunroom-evidence/*.png
+          if-no-files-found: error
+          retention-days: 5
