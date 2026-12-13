@@ -105,13 +105,45 @@ state = Path('state.txt')
 settings = Path('fonts.v1.json').read_bytes()
 env = dict(HOME=str(home), PATH=os.defpath, TMPDIR=os.environ['RUNNER_TEMP'],
            CODEX_HOME=str(home / 'blank-home'), CODEX_ELECTRON_USER_DATA_PATH=str(home / 'blank-profile'))
-quit_test = f"""
-ObjC.import('AppKit');
-const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('{macos.BUNDLE_ID}');
-if (apps.count !== 1 || ObjC.unwrap(apps.firstObject.bundleURL.URLByResolvingSymlinksInPath.path) !== {json.dumps(str(app))})
-    throw Error('Unexpected Mac application');
-if (!apps.firstObject.terminate) throw Error('Quit request failed');
-"""
+
+def appkit(source):
+    result = subprocess.check_output(['/usr/bin/osascript', '-l', 'JavaScript', '-e',
+                                      "ObjC.import('AppKit');\n" + source], timeout=12)
+    return json.loads(result)
+
+
+def quit_client():
+    # The first rendered page may precede Launch Services registration. Check
+    # file identity, including macOS path aliases, before targeting a single PID.
+    exe = Path(macos.verified_client(app))
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        candidates = appkit(f"""
+        const apps = $.NSWorkspace.sharedWorkspace.runningApplications, found = [];
+        for (let i=0; i<apps.count; i++) {{
+            const a = apps.objectAtIndex(i);
+            const id = ObjC.unwrap(a.bundleIdentifier), url = a.executableURL;
+            if (id === '{macos.BUNDLE_ID}' || ['ChatGPT','Codex'].includes(ObjC.unwrap(url.lastPathComponent)))
+                found.push([a.processIdentifier, ObjC.unwrap(url.path), id]);
+        }}
+        JSON.stringify(found);
+        """)
+        matches = [(pid, path, bundle) for pid, path, bundle in candidates
+                   if path and Path(path).is_file() and exe.samefile(path)]
+        if len(matches) == 1:
+            break
+        time.sleep(.5)
+    else:
+        raise AssertionError(f'AppKit found {len(candidates)} clients and {len(matches)} matching executables')
+    pid, path, bundle = matches[0]
+    assert bundle == macos.BUNDLE_ID, f'Running bundle identity changed to {bundle}'
+    assert macos.running_count() >= 1, 'Launcher did not detect the running signed client'
+    assert appkit(f"""
+    const target = $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid});
+    JSON.stringify(ObjC.unwrap(target.bundleIdentifier) === '{macos.BUNDLE_ID}' &&
+        ObjC.unwrap(target.executableURL.path) === {json.dumps(path)} && !!target.terminate);
+    """), 'Quit request failed'
+
 
 def wait_state(expected, seconds):
     end = time.monotonic() + seconds
@@ -126,8 +158,12 @@ for attempt in (1, 2):
     state.write_text('', encoding='utf8')
     subprocess.run([entry], env=env, check=True, timeout=10)
     wait_state(' theme-ready', 90)
-    subprocess.run(['/usr/bin/osascript', '-l', 'JavaScript', '-e', quit_test], check=True, timeout=12)
+    quit_client()
     wait_state(' closed', 30)
+    for _ in range(20):
+        if not macos.running_count():
+            break
+        time.sleep(.25)
     assert not macos.running_count() and settings == Path('fonts.v1.json').read_bytes()
     print('PASS installed .command, signed blank client, normal quit and retained settings', attempt)
 PY
