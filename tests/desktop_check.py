@@ -62,6 +62,8 @@ class Desktop:
                                if isinstance(s, dict) else 'loading' for s in states])
         for role in self.sessions:
             print(role, self.js('[document.hidden, innerWidth, innerHeight, chip?.innerText, tip?.textContent]', role))
+        if 'primary' in self.sessions and self.js('!document.hidden'):
+            self.shot('diagnostic')
         raise AssertionError(description)
 
     def start(self):
@@ -93,15 +95,26 @@ class Desktop:
                     "clearOf(chip,q('#editor')) && clearOf(chip,q('[data-composer-leading-controls]'))", window)
 
     def pointer(self, selector, click=True):
-        point = self.js(f"(() => {{const r=rect({selector});return {{x:r.x+r.width/2,y:r.y+r.height/2}}}})()")
+        # A new chat first mounts the chip in a row, then measures toolbar space
+        # on the next paint. Aim only after layout and check the actual hit target.
+        self.settle()
+        point = self.js(f"""(() => {{
+            const node={selector}, r=rect(node), x=r.x+r.width/2, y=r.y+r.height/2;
+            const hit=node.getRootNode().elementFromPoint(x,y);
+            if (!inside(node) || !node.contains(hit)) throw Error('Control obscured: '+hit?.tagName);
+            return {{x,y}};
+        }})()""")
         self.main('Input.dispatchMouseEvent', type='mouseMoved', **point)
         if click:
             for event in ('mousePressed', 'mouseReleased'):
                 self.main('Input.dispatchMouseEvent', type=event, button='left', clickCount=1, **point)
 
+    def settle(self):
+        self.js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
+
     def shot(self, name):
         assert self.js("document.body.dataset.fixture === 'primary' && location.hostname === '-' && !document.hidden")
-        self.js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
+        self.settle()
         png = base64.b64decode(self.main('Page.captureScreenshot', format='png')['data'])
         assert png.startswith(b'\x89PNG') and len(png) > 15000
         (self.evidence / (name + '.png')).write_bytes(png)
@@ -171,6 +184,7 @@ def conversations(ui, home):
     ui.pointer('chip', click=False)
     ui.expect("inside(tip) && tip.textContent.includes('自动重试') && !tip.textContent.includes('%')")
     ui.shot('02-no-data')
+    ui.expect("chip.matches(':hover') && getComputedStyle(chip).cursor!=='help'")
     record(home, 'c', 'token_count', 12345, None)
     ui.meter('上限未知')
     ui.expect("chip.getAttribute('aria-label').includes('12,345') && !chip.innerText.includes('%')")

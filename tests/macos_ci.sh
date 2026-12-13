@@ -89,6 +89,49 @@ SH
 chmod +x "$scratch/fixture/desktop"
 python3 -I -B -u "$GITHUB_WORKSPACE/tests/desktop_check.py" "$scratch/fixture/desktop"
 
+# Exercise the exact installed desktop command twice with a blank, disposable
+# profile. Ask AppKit to quit only this verified temporary bundle. No UI capture.
+python3 -B -u - "$client" <<'PY'
+from pathlib import Path
+import json, os, subprocess, sys, time
+import macos
+
+home = Path.home()
+app = Path(sys.argv[1]).resolve()
+assert app.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve())
+assert macos.client()['exe'] == macos.verified_client(app)
+entry = home / 'Desktop' / '晴空之室.command'
+state = Path('state.txt')
+settings = Path('fonts.v1.json').read_bytes()
+env = dict(HOME=str(home), PATH=os.defpath, TMPDIR=os.environ['RUNNER_TEMP'],
+           CODEX_HOME=str(home / 'blank-home'), CODEX_ELECTRON_USER_DATA_PATH=str(home / 'blank-profile'))
+quit_test = f"""
+ObjC.import('AppKit');
+const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('{macos.BUNDLE_ID}');
+if (apps.count !== 1 || ObjC.unwrap(apps.firstObject.bundleURL.URLByResolvingSymlinksInPath.path) !== {json.dumps(str(app))})
+    throw Error('Unexpected Mac application');
+if (!apps.firstObject.terminate) throw Error('Quit request failed');
+"""
+
+def wait_state(expected, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if expected in state.read_text(encoding='utf8'):
+            return
+        time.sleep(.4)
+    raise AssertionError('Desktop command did not reach ' + expected)
+
+for attempt in (1, 2):
+    assert not macos.running_count()
+    state.write_text('', encoding='utf8')
+    subprocess.run([entry], env=env, check=True, timeout=10)
+    wait_state(' theme-ready', 90)
+    subprocess.run(['/usr/bin/osascript', '-l', 'JavaScript', '-e', quit_test], check=True, timeout=12)
+    wait_state(' closed', 30)
+    assert not macos.running_count() and settings == Path('fonts.v1.json').read_bytes()
+    print('PASS installed .command, signed blank client, normal quit and retained settings', attempt)
+PY
+
 cd "${preview[0]}/Sunroom"
 python3 -B manage.py uninstall
 test ! -e "$HOME/Desktop/晴空之室.command"
