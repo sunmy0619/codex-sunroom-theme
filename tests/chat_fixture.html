@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; frame-src about:; form-action 'none'; base-uri 'none'">
+<title>晴空之室 · 模拟聊天</title>
+<style>
+*{box-sizing:border-box}
+body{display:flex;margin:0;height:100vh;color:#363853;background:#f6f7ff;font:15px/1.7 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif}
+button{border:0;color:inherit;font:inherit;cursor:pointer;background:transparent;border-radius:10px;padding:8px 12px;text-align:left}
+button:hover,button[aria-current=page]{background:#ffffffaa}
+aside{width:216px;padding:26px 14px 16px;display:flex;flex-direction:column;background:#edf0ff;border-right:1px solid #8799cf36}
+aside strong{padding:0 12px 32px;font-size:18px}small{color:#60688b;font-size:12px;letter-spacing:.09em}
+aside small{padding:8px 12px}nav{display:grid;gap:4px;margin-bottom:auto}
+main{flex:1;min-width:0;position:relative;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:20px 26px}
+.thread-scroll-container{flex:1;min-height:0;overflow:auto}
+#messages,[data-thread-composer-backdrop]{width:min(700px,100% - 40px);margin:auto}
+#messages{padding:42px 0 10px;overflow-wrap:anywhere}
+[data-user-message-bubble]{margin:0 0 24px auto;max-width:85%;width:fit-content;padding:9px 16px;border-radius:18px 18px 4px 18px}
+article{margin:0 0 30px;line-height:1.9}
+[data-thread-scroll-footer]{padding:48px 0 28px}
+[data-composer-surface-variant]{position:relative;display:flex;flex-direction:column;background:white;border-radius:22px}
+#editor{margin:14px 18px 6px;min-height:42px;max-height:110px;overflow:auto;outline:none;white-space:pre-wrap}
+#editor:empty:before{content:'输入模拟消息…';color:#697591;pointer-events:none}
+.controls,[data-composer-leading-controls]{display:flex;align-items:center;gap:6px}
+.controls{justify-content:space-between;padding:0 14px 12px}
+#send{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:50%;background:#e4e9ff}
+svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:700px){aside{display:none}header{padding:16px 20px}#messages{padding-top:22px}}
+</style>
+<aside class="app-shell-left-panel">
+  <strong>晴空之室</strong><small>本地聊天</small>
+  <nav><button id="a">窗边的薄荷</button><button id="b">周末书单</button><button id="c">新聊天</button></nav>
+</aside>
+<main data-app-shell-active-page="true">
+  <header><b id="title"></b><small>模拟聊天 · 离线</small></header>
+  <div class="thread-scroll-container" data-mcp-app-scroll-host><div id="messages" role="log"></div></div>
+  <div data-thread-scroll-footer><div data-thread-composer-backdrop>
+    <footer data-composer-surface-variant="default"><div data-composer-body>
+      <div id="editor" contenteditable="true" role="textbox" aria-label="消息"></div>
+      <div class="controls">
+        <div data-composer-leading-controls><button aria-label="添加">＋</button><small>本地</small></div>
+        <div data-composer-trailing-controls><button id="send" aria-label="发送" data-testid="send-button"><svg viewBox="0 0 20 20"><path d="M10 17V3M4 9l6-6 6 6"/></svg></button></div>
+      </div>
+    </div></footer>
+  </div></div>
+</main>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const transcript = {
+  a: ['今天薄荷冒出了两片新叶，帮我写一句观察日记吧。', '窗台上的薄荷又长高了一点。两片新叶挨在一起，刚好接住早晨的一小块阳光。'],
+  b: ['这周末想读一点散文。', '先从书架上挑一本薄薄的，读完一篇，抄下最喜欢的一句。']
+};
+const role = new URLSearchParams(location.search).get('window');
+const messages = $('#messages'), send = $('#send');
+let current;
+function message(text, user) {
+  const node = document.createElement(user ? 'div' : 'article');
+  node.textContent = text;
+  if (user) node.dataset.userMessageBubble = '';
+  else Object.assign(node.dataset, {messageAuthorRole: 'assistant', responseUpdateHost: 'local',
+    responseUpdateThread: current, responseUpdateTurn: 'turn-' + messages.childElementCount});
+  messages.append(node);
+  return node;
+}
+function finish() {
+  Object.assign(messages.lastChild.dataset, {talvtTurnState: 'completed', finalResponse: ''});
+  send.setAttribute('aria-label', '发送');
+  send.dataset.testid = 'send-button';
+}
+function select(row) {
+  for (const button of document.querySelectorAll('nav button')) {
+    button.dataset.appActionSidebarThreadActive = String(row === button);
+    if (row === button) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  }
+  current = row.dataset.appActionSidebarThreadId.slice(6);
+  history.replaceState(null, '', '/local/' + current);
+  $('footer').dataset.mapComposerConversation = current;
+  $('#title').textContent = row.textContent;
+  messages.replaceChildren();
+  if (transcript[row.id]) {
+    const [question, answer] = transcript[row.id];
+    message(question, true); message(answer, false); finish();
+  }
+}
+for (const row of document.querySelectorAll('nav button')) {
+  row.dataset.appActionSidebarThreadId = 'local:00000000-0000-4000-8000-' + row.id.repeat(12);
+  row.dataset.appActionSidebarThreadHostId = 'local';
+  row.onclick = () => select(row);
+}
+send.onclick = () => {
+  const editor = $('#editor');
+  if (!editor.textContent) return;
+  message(editor.textContent, true); editor.replaceChildren();
+  message('正在写日记…', false).dataset.talvtTurnState = 'in_progress';
+  send.setAttribute('aria-label', '停止'); send.dataset.testid = 'stop-button';
+};
+select($(role === 'primary' ? '#a' : '#b'));
+document.body.dataset.fixture = role;
+</script>
+</html>

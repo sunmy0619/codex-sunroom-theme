@@ -74,6 +74,21 @@ finally:
     pipe.close()
 PY
 python3 -I -B start.py --check
+
+# Keep interactive tests independent of the signed client's login screen.
+# Pinned official Electron archive, SHA256 from the GitHub release manifest.
+curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+  --retry 2 --max-time 180 -o "$scratch/electron.zip" \
+  'https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-darwin-arm64.zip'
+echo "6ccded869a1211225ae94258a0988429fe02aedbdafd979e09fb91c9445a01b3  $scratch/electron.zip" | shasum -a 256 -c -
+/usr/bin/ditto -x -k "$scratch/electron.zip" "$scratch/fixture"
+cat > "$scratch/fixture/desktop" <<'SH'
+#!/bin/sh
+exec "$(dirname "$0")/Electron.app/Contents/MacOS/Electron" "$GITHUB_WORKSPACE/tests/chat_host.cjs" "$@"
+SH
+chmod +x "$scratch/fixture/desktop"
+python3 -I -B -u "$GITHUB_WORKSPACE/tests/desktop_check.py" "$scratch/fixture/desktop"
+
 cd "${preview[0]}/Sunroom"
 python3 -B manage.py uninstall
 test ! -e "$HOME/Desktop/晴空之室.command"
