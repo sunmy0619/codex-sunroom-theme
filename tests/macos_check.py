@@ -88,14 +88,95 @@ class MacPreview(unittest.TestCase):
                 launch.main()
             start.assert_not_called()
 
-    def test_no_whisper_relay(self):
+    def test_whispers_require_opt_in_and_release_on_disable(self):
         import engine
-        with patch('engine.payload', return_value=''):
+        import fontprefs
+        from chatrelay import endpoint
+        prefs = self.folder / 'prefs.json'
+        with patch('engine.payload', return_value=''), patch('fontprefs.read', return_value=(fontprefs.DEFAULT.copy(), False)):
             room = engine.Rooms(None)
         self.addCleanup(room.close_chats)
         room.start_chats()
         self.assertIsNone(room.chat_relay)
-        self.assertFalse(room.save_preferences({'whisperMode':'often'}, room.revision))
+        save = fontprefs.save
+        with patch('engine.here', self.folder), patch('fontprefs.save', side_effect=lambda data: save(data, prefs)):
+            self.assertTrue(room.save_preferences({'whisperMode':'often'}, room.revision))
+            self.assertTrue(endpoint(self.folder))
+            self.assertTrue(room.save_preferences({'whisperMode':'off'}, room.revision))
+            self.assertIsNone(room.chat_relay)
+            self.assertFalse(endpoint(self.folder))
+            self.assertFalse((self.folder / 'whisper-session.bin').exists())
+        with patch('engine.here', self.folder), patch('fontprefs.save', return_value=False):
+            self.assertFalse(room.save_preferences({'whisperMode':'often'}, room.revision))
+            self.assertFalse(endpoint(self.folder))
+
+    def test_private_socket_and_peer_checks(self):
+        from chatrelay import ChatRelay, endpoint
+        import macwhisper
+        from uuid import uuid4
+        import stat
+        import socket
+        relay = ChatRelay(self.folder, self.folder)
+        self.addCleanup(relay.close)
+        relay.update({}, ('natural', True, True, 1))
+        ep = endpoint(self.folder)
+        path = Path(ep['SUNROOM_SOCKET'])
+        self.assertLess(len(os.fsencode(path)), 104)
+        self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual((self.folder / 'whisper-session.bin').read_bytes(), b'')
+        with self.assertRaises(BlockingIOError):
+            ChatRelay(self.folder, self.folder)
+        packet = dict(thread=str(uuid4()), turn='turn', call='call', line=dict(text='窗边有一朵小云。'))
+        with patch('macwhisper.same_user', return_value=False):
+            self.assertFalse(macwhisper.post(ep, packet))
+        self.assertFalse(macwhisper.post(ep, dict(packet, extra='x'*1400)))
+        for bad in (b'not-json', b'x'*2000):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stream:
+                stream.connect(str(path))
+                stream.sendall(bad)
+        self.assertFalse(relay.drain())
+        self.assertTrue(macwhisper.post(ep, packet))
+        self.assertEqual(len(relay.drain()), 1)
+        relay.close()
+        self.assertFalse(path.exists())
+        self.assertFalse(macwhisper.post(ep, packet))
+
+    def test_reject_redirected_directory_and_config(self):
+        from chatrelay import ChatRelay
+        import macwhisper
+        from whisperconnect import ConnectionIssue, configure
+        dest = self.folder / 'kept'
+        dest.mkdir()
+        config = dest / 'config.toml'
+        config.write_bytes(b'# untouched')
+        (self.folder / '.codex').symlink_to(dest, target_is_directory=True)
+        with self.assertRaises(ConnectionIssue):
+            configure(self.folder, self.folder, self.folder / 'home', {}, Path(sys.executable), self.folder / 'whisper.py')
+        self.assertEqual(config.read_bytes(), b'# untouched')
+        redirected = macwhisper.address(self.folder).parent
+        redirected.symlink_to(dest, target_is_directory=True)
+        self.addCleanup(redirected.unlink)
+        with self.assertRaises(OSError):
+            ChatRelay(self.folder, self.folder)
+        self.assertFalse((dest / 'inbox').exists())
+
+    def test_quote_stop_hook_and_preserve_user_settings(self):
+        import shlex
+        from whisperconnect import configure, settings
+        project = self.folder / '受信任的项目'
+        project.mkdir()
+        script = self.folder / 'Application Support' / 'whisper.py'
+        python = self.folder / 'Python 3' / 'python3'
+        args = project, project, self.folder / 'codex-home', {}, python, script
+        self.assertEqual(configure(*args), 'configured')
+        raw = (project / '.codex' / 'config.toml').read_bytes()
+        config = settings(raw)
+        hook = config['hooks']['Stop'][0]['hooks'][0]['command']
+        self.assertEqual(shlex.split(hook), [str(python), '-I', '-B', str(script), '--finished'])
+        self.assertEqual(config['mcp_servers']['sunroom_whisper']['command'], str(python))
+        self.assertEqual(configure(*args), 'ready')
+        self.assertEqual((project / '.codex' / 'config.toml').read_bytes(), raw)
 
     def test_private_pipe_with_occupied_descriptors(self):
         from transport import Pipes

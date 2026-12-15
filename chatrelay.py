@@ -1,10 +1,11 @@
-"""One launcher-owned, current-user encrypted endpoint for the ordinary room."""
+"""One launcher-owned, current-user endpoint for the ordinary room."""
 import ctypes
 import hashlib
 import json
 import os
 import queue
 import sqlite3
+import sys
 import tempfile
 import threading
 import time
@@ -51,6 +52,9 @@ def live_process(pid):
 
 
 def endpoint(folder):
+    if sys.platform == 'darwin':
+        from macwhisper import endpoint as mac_endpoint
+        return mac_endpoint(folder)
     path = folder / 'whisper-session.bin'
     try:
         with path.open('rb') as f:
@@ -78,6 +82,10 @@ class ChatRelay:
         self.pending = queue.Queue(64)
         self.recent = OrderedDict()
         self.policy = None
+        if sys.platform == 'darwin':
+            from macwhisper import MacRelay
+            self.relay = MacRelay(self, folder)
+            return
         self.relay = Relay(self, 'natural', True)
         self.relay.encrypted = True
         self.path = folder / 'whisper-session.bin'
@@ -103,6 +111,9 @@ class ChatRelay:
             self.drain()
 
     def close(self):
+        if sys.platform == 'darwin':
+            self.relay.close()
+            return
         try:
             if self.path.is_file() and self.path.read_bytes() == self.descriptor:
                 self.path.unlink()
@@ -166,7 +177,7 @@ class ChatRelay:
             if state['closed'] or call in state['calls'] or digest in state['words']:
                 return False
             known_turn,since=self.started.get(thread,(None,0))
-            if working and (len(state['calls']) >= 2 or now - state['last'] < 45 or
+            if working and (len(state['calls']) >= 2 or state['calls'] and now - state['last'] < 45 or
                             known_turn==turn and now-since < 8):
                 return False
             state['calls'].add(call)

@@ -6,7 +6,7 @@ from pathlib import Path
 from queue import Empty
 import sqlite3
 from uuid import UUID
-if sys.platform!='darwin':from chatrelay import ChatRelay, mute_for
+from chatrelay import ChatRelay, mute_for
 from urllib.parse import urlsplit
 here=Path(__file__).resolve().parent
 def mute_directory():return here
@@ -72,7 +72,7 @@ def payload(sample=False,*,study=False,private_output=False):
  except FileNotFoundError:mascot='data:image/png;base64,'+base64.b64encode((here/'mascot.png').read_bytes()).decode('ascii')
  options=dict(mascot=mascot,anchoredArt=anchored,study=study,privateOutput=private_output,originals=local_faces(),families=fontprefs.inventory(),defaults=fontprefs.DEFAULT,sample=sample,css=theme,
               icons=(here/'icons.svg').read_text('utf-8-sig'))
- options.update(whisperAvailable=sys.platform!='darwin',miniPoses=poses,miniCSS=(here/'minipet.css').read_text('utf-8-sig'))
+ options.update(mac=sys.platform=='darwin',miniPoses=poses,miniCSS=(here/'minipet.css').read_text('utf-8-sig'))
  return js+'('+json.dumps(css)+',"'+img+'",'+panel+','+icons+','+json.dumps(options).replace('<',r'\u003c')+','+whisper+','+companion+','+character+','+environment+','+scenes+','+wings+','+pet+','+meter+')'
 def accepted(url):
  u=urlsplit(url)
@@ -84,7 +84,6 @@ class Rooms:
   self.refresh_pages_at=0
   self.saw_theme_page=False
   self.values,self.warning=fontprefs.read()
-  if sys.platform=='darwin':self.values['whisperMode']='off'
   self.revision=1
   self.context_usage=ContextUsage()
   self.context_sent={}
@@ -95,10 +94,18 @@ class Rooms:
   self.closing={}
   self.latest={}
  def start_chats(self):
-  if sys.platform!='darwin':self.chat_relay=ChatRelay(here,mute_directory())
+  if self.chat_relay or sys.platform=='darwin' and self.values['whisperMode']=='off':return
+  try:self.chat_relay=ChatRelay(here,mute_directory())
+  except OSError:
+   if sys.platform!='darwin':raise
+   self.values['whisperMode']='off';self.warning=True
+ def stop_relay(self):
+  if self.chat_relay:self.chat_relay.close()
+  self.chat_relay=None
+  self.chat_views.clear();self.closing.clear();self.latest.clear()
  def close_chats(self):
   self.context_usage.close()
-  if self.chat_relay:self.chat_relay.close()
+  self.stop_relay()
  def chat_mute(self,chat):
   return mute_for(self.chat_relay.mute_folder,chat)
  def dispatch_context(self,views):
@@ -220,7 +227,6 @@ class Rooms:
   return self.evaluate(session,context,'globalThis.sunroom?.showWhisper?.(...'+args+') === true')
  def save_preferences(self,request,base_revision):
   if type(request) is not dict:return False
-  if sys.platform=='darwin' and request.get('whisperMode','off')!='off':return False
   policy=any(key.startswith('whisper') for key in request)
   if policy and (type(base_revision) is not int or not 1<=base_revision<=self.revision):return 'conflict'
   if policy and base_revision<self.whisper_revision:
@@ -228,7 +234,14 @@ class Rooms:
    # An explicit off wins. A stale panel cannot change the other policy fields.
    request={k:v for k,v in request.items() if not k.startswith('whisper') or k=='whisperMode'}
   candidate={**self.values,**request}
-  if not fontprefs.save(candidate):return False
+  enabling=sys.platform=='darwin' and candidate['whisperMode']!='off' and not self.chat_relay
+  if enabling:
+   try:self.chat_relay=ChatRelay(here,mute_directory())
+   except OSError:return False
+  if not fontprefs.save(candidate):
+   if enabling:self.stop_relay()
+   return False
+  if sys.platform=='darwin' and candidate['whisperMode']=='off' and self.chat_relay:self.stop_relay()
   if any(key.startswith('whisper') and value!=self.values.get(key) for key,value in request.items()):
    self.whisper_revision=self.revision+1
   self.values=candidate

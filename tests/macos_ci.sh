@@ -8,6 +8,7 @@ python3 -B tests/context_check.py
 python3 -B tests/startup_check.py
 python3 -B tests/install_check.py
 python3 -B tests/macos_check.py
+python3 -B tests/whisper_check.py
 python3 -B tests/smoke.py --edge '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 python3 -B tools/package_macos.py "$scratch"
 archives=("$scratch"/Sunroom-Mac-*.zip)

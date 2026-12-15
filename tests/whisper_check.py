@@ -1,5 +1,7 @@
 """Exercise the real stdio catalog, skip gates and shutdown using a temporary relay."""
 import json
+from contextlib import closing
+import shlex
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,11 +21,11 @@ def connection_check(root, thread):
     home, project = root / 'codex-home', root / '项目'
     home.mkdir()
     project.mkdir()
-    with sqlite3.connect(home / 'state_5.sqlite') as db:
+    with closing(sqlite3.connect(home / 'state_5.sqlite')) as db, db:
         db.execute('CREATE TABLE threads (id TEXT PRIMARY KEY, cwd TEXT)')
         db.execute('INSERT INTO threads VALUES (?,?)', (thread, str(project)))
     user = {'projects': {str(project): {'trust_level': 'trusted'}}}
-    assert project_for(thread, home, user) == (project, project)
+    assert project_for(thread, home, user) == (project.resolve(), project.resolve())
     try:
         project_for(thread, home, {})
     except ConnectionIssue:
@@ -41,7 +43,11 @@ def connection_check(root, thread):
     first = path.read_bytes()
     parsed = settings(first)
     assert first.startswith(original) and parsed['mcp_servers']['sunroom_whisper']['args'][-1] == '--daily'
-    assert parsed['hooks']['Stop'][0]['hooks'][0]['command'].endswith('whisper.py" --finished')
+    hook = parsed['hooks']['Stop'][0]['hooks'][0]['command']
+    if sys.platform == 'darwin':
+        assert shlex.split(hook) == [sys.executable, '-I', '-B', str(root / 'new folder' / 'whisper.py'), '--finished']
+    else:
+        assert hook.endswith('whisper.py" --finished')
     assert setup() == 'ready' and path.read_bytes() == first
     path.write_bytes(first.replace(b'--daily', b'--custom'))
     try:
@@ -56,7 +62,7 @@ def connection_check(root, thread):
 def main():
     with tempfile.TemporaryDirectory(prefix='sunroom-whisper-') as temp:
         path = Path(temp)
-        for name in ('whisper.py','chatrelay.py','chatmute.py','fontprefs.py','guide.txt'):
+        for name in ('whisper.py','chatrelay.py','chatmute.py','fontprefs.py','guide.txt','macwhisper.py'):
             shutil.copyfile(SOURCE / name, path / name)
         prefs = path / 'fonts.v1.json'
         assert fontprefs.save({**fontprefs.DEFAULT,'whisperMode':'natural'},prefs)

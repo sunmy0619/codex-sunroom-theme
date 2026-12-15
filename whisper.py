@@ -162,6 +162,10 @@ def unseal(secret,raw):
  return AESGCM(key).decrypt(nonce,raw[12:],b'working-v1')
 
 def post(packet,settings=None):
+ if sys.platform=='darwin':
+  if not settings or 'SUNROOM_SOCKET' not in settings:return False
+  from macwhisper import post as mac_post
+  return mac_post(settings,packet)
  settings=os.environ if settings is None else settings
  result=queue.Queue(1)
  def run():
@@ -186,8 +190,10 @@ def phases():
  return result
 
 def tool(mode,allowed=None,settings=None):
+ connected=bool(settings and settings.get('SUNROOM_SOCKET')) if sys.platform=='darwin' else None
  settings=os.environ if settings is None else settings
- if mode not in ('often','natural','sometimes') or not all(settings.get(k) for k in ('SUNROOM_KEY','SUNROOM_PIPE')):return []
+ if connected is None:connected=all(settings.get(k) for k in ('SUNROOM_KEY','SUNROOM_PIPE'))
+ if mode not in ('often','natural','sometimes') or not connected:return []
  path=Path(__file__).with_name('guide.txt')
  try:guide=path.read_text('utf-8-sig')
  except OSError:return []

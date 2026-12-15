@@ -4,7 +4,10 @@ from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -21,8 +24,8 @@ def record(home, key, event, used=None, limit=100000):
     with path.open('a', encoding='utf8') as stream:
         stream.write(json.dumps(dict(type='event_msg', payload=payload)) + '\n')
     with closing(sqlite3.connect(home / 'state_5.sqlite')) as db, db:
-        db.execute('CREATE TABLE IF NOT EXISTS threads(id TEXT PRIMARY KEY, rollout_path TEXT)')
-        db.execute('INSERT OR IGNORE INTO threads VALUES(?,?)', (chat, str(path)))
+        db.execute('CREATE TABLE IF NOT EXISTS threads(id TEXT PRIMARY KEY, rollout_path TEXT, cwd TEXT)')
+        db.execute('INSERT OR IGNORE INTO threads(id,rollout_path) VALUES(?,?)', (chat, str(path)))
 
 
 # Read only the test document. The theme itself runs in a separate JS world.
@@ -30,7 +33,8 @@ HELPERS = """
 const q = s => document.querySelector(s), meter = q('[data-sun-context]'), chip = meter?.firstElementChild,
       tip = q('[data-sun-context-tip]'), root = q('[data-sun-fonts]')?.shadowRoot,
       panel = root?.querySelector('iframe')?.contentDocument.body.firstElementChild.shadowRoot,
-      control = s => panel.querySelector(s), rect = n => n.getBoundingClientRect();
+      control = s => panel.querySelector(s), rect = n => n.getBoundingClientRect(),
+      bubble = q('[data-sun-whisper]') || root?.querySelector('[data-sun-whisper]');
 const inside = n => n && rect(n).width > 0 && rect(n).height > 0 && rect(n).left >= 0 &&
       rect(n).right <= innerWidth && rect(n).top >= 0 && rect(n).bottom <= innerHeight;
 const clearOf = (a,b) => rect(a).bottom <= rect(b).top || rect(a).top >= rect(b).bottom ||
@@ -62,6 +66,7 @@ class Desktop:
                                if isinstance(s, dict) else 'loading' for s in states])
         for role in self.sessions:
             print(role, self.js('[document.hidden, innerWidth, innerHeight, chip?.innerText, tip?.textContent]', role))
+            print('Whisper status', self.js("[bubble?.dataset.sunWhisper, panel && control('#connection-status').textContent]", role))
         if 'primary' in self.sessions and self.js('!document.hidden'):
             self.shot('diagnostic')
         raise AssertionError(description)
@@ -102,7 +107,9 @@ class Desktop:
             const node={selector}, r=rect(node), x=r.x+r.width/2, y=r.y+r.height/2;
             const hit=node.getRootNode().elementFromPoint(x,y);
             if (!inside(node) || !node.contains(hit)) throw Error('Control obscured: '+hit?.tagName);
-            return {{x,y}};
+            const frame=node.ownerDocument.defaultView.frameElement;
+            const off=frame && rect(frame);
+            return frame ? {{x:x+off.x+frame.clientLeft,y:y+off.y+frame.clientTop}} : {{x,y}};
         }})()""")
         self.main('Input.dispatchMouseEvent', type='mouseMoved', **point)
         if click:
@@ -132,6 +139,7 @@ def desktop(executable, evidence):
     try:
         print('Fixture renderer', pipe.call('Browser.getVersion', timeout=35)['product'])
         rooms = Rooms(pipe)
+        rooms.start_chats()
         assert rooms.context_usage.home == Path(os.environ['CODEX_HOME'])
         ui = Desktop(pipe, rooms, evidence)
         ui.start()
@@ -202,8 +210,7 @@ def conversations(ui, home):
 
 def preferences(ui):
     ui.settings()
-    if sys.platform == 'darwin':
-        ui.expect("control('#tab-whispers').hidden")
+    ui.expect("!control('#tab-whispers').hidden && !control('#whisper-enabled').checked")
     ui.js("control('#tab-dragon').click()")
     ui.js("control('[data-pose=wave]').click()")
     ui.expect("!control('#pane-dragon').hidden && control('#preview-pet').dataset.petState==='wave'")
@@ -254,6 +261,127 @@ def restart(ui):
     print('PASS fresh process restored preferences, 390px layout, tooltip and context opt-out')
 
 
+def connect_button(ui):
+    # The production handler intentionally ignores untrusted synthetic click().
+    ui.js("control('#connect-whisper').scrollIntoView({block:'center'})")
+    ui.pointer("control('#connect-whisper')")
+
+
+def configure_whispers(ui, home):
+    from chatrelay import endpoint
+    assert not endpoint(Path.cwd())
+    project = home / '临时工程'
+    project.mkdir()
+    with closing(sqlite3.connect(home / 'state_5.sqlite')) as db, db:
+        db.execute('UPDATE threads SET cwd=?', (str(project),))
+    user_config = home / 'config.toml'
+    user_config.write_text(f'[projects."{project}"]\ntrust_level = "trusted"\n', encoding='utf8')
+    original = user_config.read_bytes()
+    config = project / '.codex' / 'config.toml'
+    ui.settings()
+    ui.js("(control('#whisper-enabled').click(), control('#whisper-working').click(), control('#save').click())")
+    ui.expect('!panel')
+    assert endpoint(Path.cwd()) and not config.exists()
+    ui.pointer("q('#editor')")
+    ui.main('Input.insertText', text='保留这份草稿')
+    ui.settings()
+    connect_button(ui)
+    ui.expect("control('#connection-status').textContent.includes('草稿')")
+    assert not config.exists() and ui.js("q('#editor').textContent==='保留这份草稿'")
+    ui.js("(control('#cancel').click(), q('#editor').replaceChildren())")
+    ui.settings()
+    connect_button(ui)
+    ui.expect("control('#connection-status').textContent.includes('⌘Q')")
+    assert config.is_file() and user_config.read_bytes() == original
+    ui.shot('06-mac-connect')
+    ui.js("control('#cancel').click()")
+    print('PASS opt-in, draft protection and trusted project setup with a real settings click')
+    return config
+
+
+def deliver_whispers(ui, config):
+    """Run the generated MCP command and Stop command with simulated host metadata."""
+    import tomllib
+    from chatrelay import endpoint
+    original = config.read_bytes()
+    parsed = tomllib.loads(original.decode())
+    server = parsed['mcp_servers']['sunroom_whisper']
+    hook = parsed['hooks']['Stop'][0]['hooks'][0]['command']
+    command = [server['command'], *server['args']]
+    common = [sys.executable, '-I', '-B', str(Path.cwd() / 'whisper.py')]
+    assert command == [*common, '--daily'] and hook == shlex.join([*common, '--finished'])
+    project = config.parent.parent
+    ui.settings()
+    ui.expect("control('#whisper-enabled').checked && control('#whisper-working').checked")
+    connect_button(ui)
+    ui.expect("!panel && q('[data-sun-composer-busy]') && q('#messages').lastChild.previousSibling.textContent.includes('小云收到试信')")
+    assert config.read_bytes() == original
+    prompt = ui.js("q('#messages').lastChild.previousSibling.textContent")
+    marker = re.search('小云收到试信，云印是[零一二三四五六七八九]{6}。', prompt)[0]
+    chat, turn = ui.js("[current, messages.lastChild.dataset.responseUpdateTurn]")
+
+    def submit(call, phase, line, thread=chat, task=turn):
+        params = dict(name='whisper', arguments=dict(text=line, phase=phase, decoration='star'),
+                      _meta={'threadId':thread, 'callId':call,
+                             'x-codex-turn-metadata':dict(thread_id=thread, turn_id=task)})
+        request = dict(jsonrpc='2.0', id=1, method='tools/call', params=params)
+        result = subprocess.run(command, input=json.dumps(request)+'\n', cwd=project,
+                                text=True, capture_output=True, check=True, timeout=6)
+        return json.loads(result.stdout)['result']['content'][0]['text']
+
+    def stop(task):
+        event = dict(hook_event_name='Stop', session_id=chat, turn_id=task,
+                     last_assistant_message='这是模拟结束信号。')
+        result = subprocess.run(['/bin/sh', '-c', hook], cwd=project, input=json.dumps(event),
+                                text=True, capture_output=True, check=True, timeout=6)
+        assert json.loads(result.stdout) == {}
+
+    working = '薄荷的两片新叶挨在一起呢。'
+    assert submit('early', 'working', working) == 'skipped'
+    ui.wait(lambda _: chat in ui.rooms.chat_relay.started and
+            time.monotonic() - ui.rooms.chat_relay.started[chat][1] >= 8, 'working cooldown', 12)
+    assert submit('work', 'working', working) == 'received'
+    ui.expect("inside(bubble) && bubble.dataset.sunWhisper==='working' && bubble.ariaLabel.includes('薄荷')")
+    ui.expect('!bubble', 'secondary')
+    assert submit('again', 'working', '另一片也长高啦。') == 'skipped'
+    time.sleep(.35)
+    ui.shot('07-working')
+    ui.pointer('bubble')
+    ui.expect('!bubble')
+    assert submit('close', 'closing', marker) == 'received'
+    assert submit('close', 'closing', marker) == 'skipped'
+    stop('other-turn')
+    ui.rooms.tick()
+    assert ui.js('!bubble') and not ui.rooms.closing[chat]['finished']
+    stop(turn)
+    ui.rooms.tick()
+    assert ui.js('!bubble') and ui.rooms.closing[chat]['finished']
+    ui.js("(messages.lastChild.textContent='测试消息已收到。', finish())")
+    ui.expect("inside(bubble) && bubble.dataset.sunWhisper==='closing' && bubble.ariaLabel.includes(" + json.dumps(marker) + ")")
+    ui.expect('!bubble', 'secondary')
+    time.sleep(1)
+    ui.shot('08-closing')
+    ui.settings()
+    ui.expect("control('#connection-status').textContent.includes('测试气泡已显示')")
+    ui.js("control('#cancel').click()")
+    ui.pointer("q('#b')")
+    ui.expect("!bubble && q('#title').textContent==='周末书单'")
+    ui.pointer("q('#a')")
+    ui.expect("inside(bubble) && bubble.dataset.sunWhisper==='closing'")
+    ui.settings()
+    ui.js("(control('#whisper-muted').click(), control('#save').click())")
+    ui.expect('!panel && !bubble')
+    assert submit('muted', 'closing', '请留一点安静。', task='another-turn') == 'skipped'
+    second = ui.js('current', 'secondary')
+    assert submit('other', 'closing', '书页间的云朵。', thread=second) == 'received'
+    ui.settings()
+    ui.js("(control('#whisper-enabled').click(), control('#save').click())")
+    ui.expect('!panel && !bubble')
+    assert not endpoint(Path.cwd())
+    assert submit('off', 'working', working, thread=second) == 'skipped'
+    print('PASS live MCP + Stop, working cooldown, dismissal, final marker, matched turn, two windows, mute and opt-out')
+
+
 def main():
     # Never run against an existing installation or a personal session directory.
     scratch = Path(os.environ['RUNNER_TEMP']).resolve()
@@ -273,8 +401,10 @@ def main():
         with desktop(executable, evidence) as ui:
             conversations(ui, home)
             preferences(ui)
+            config = configure_whispers(ui, home)
         with desktop(executable, evidence) as ui:
             restart(ui)
+            deliver_whispers(ui, config)
 
 
 if __name__ == '__main__':

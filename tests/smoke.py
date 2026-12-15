@@ -83,9 +83,8 @@ window.cancelAnimationFrame=clearTimeout;
  let panel=settingsDoc.body.firstElementChild.shadowRoot;
  const label=(id,expected)=>{if(panel.querySelector(id).textContent!==expected)throw Error('settings label '+id)};
  label('#title',english?'Sunroom settings':'晴空之室设置');
- if(panel.querySelector('#tab-whispers').hidden!==MAC_PREVIEW||
-    panel.querySelector('#pane-whispers').hidden!==MAC_PREVIEW||
-    panel.querySelector('#pane-room').hidden===MAC_PREVIEW)throw Error('wrong platform tab');
+ if(panel.querySelector('#tab-whispers').hidden||panel.querySelector('#pane-whispers').hidden||
+    !panel.querySelector('#pane-room').hidden)throw Error('missing whisper controls');
  label('#connect-whisper',english?'Connect and test':'连接并测试');
  const selectLanguage=value=>{
   const control=panel.querySelector('#language');
@@ -447,7 +446,7 @@ window.cancelAnimationFrame=clearTimeout;
   throw Error('anchored footer was not restored');
  if(document.querySelector('button[aria-label="发送"]').textContent!=='')throw Error('native control changed');
  result.textContent='passed';
-})().catch(e=>{document.querySelector('#result').textContent=e.message});</script>'''.replace('MAC_PREVIEW',json.dumps(sys.platform=='darwin')).replace('PAYLOAD',engine.payload(sample=True,private_output=True)), 'utf8')
+})().catch(e=>{document.querySelector('#result').textContent=e.message});</script>'''.replace('PAYLOAD',engine.payload(sample=True,private_output=True)), 'utf8')
     if not edge:
         print('PASS source, artwork handling and payload. Renderer skipped without --edge.')
         return

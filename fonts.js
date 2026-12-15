@@ -1,4 +1,4 @@
-(function createFonts({families,originals={},whisperAvailable=true,defaults,css,mascot,sample,study,privateOutput,onWhisper,onIconStyle,onRoomStyle,onContext,backgroundPercent,previewScene,createPreviewPet,testComposer}){
+(function createFonts({families,originals={},mac=false,defaults,css,mascot,sample,study,privateOutput,onWhisper,onIconStyle,onRoomStyle,onContext,backgroundPercent,previewScene,createPreviewPet,testComposer}){
 
  function resolveLanguage(choice){
   if(choice==='en'||choice==='zh-CN')return choice;
@@ -156,10 +156,6 @@
   const button=e.target.closest('button[data-pose]');
   if(button&&dlg.open&&!$('#pane-dragon').hidden){fitPreview();previewPet.play(button.dataset.pose)}
  };
- if(!whisperAvailable){
-  $('#tab-whispers').hidden=$('#pane-whispers').hidden=true;
-  $('#pane-whispers').inert=true;
- }
  const tabs=Array.from(panel.querySelectorAll('[role=tab]:not([hidden])'));
  function selectTab(tab){
   for(const b of tabs){const selected=b===tab;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;$('#'+b.getAttribute('aria-controls')).hidden=!selected}
@@ -301,7 +297,10 @@
  function connectionReply(id,result){
   if(!test||test.id!==id||test.phase!=='connect'||!dlg.open||chatId!==test.chat)return;
   if(result!=='ready'){
-   finishTest(result==='configured'?['已写入项目配置。请在 Codex 设置的 Hooks 中审阅收尾钩子，从托盘退出，再用晴空之室重开并测试。','Project configured. Review the Stop hook under Hooks in Codex settings. Quit Codex from the system tray, reopen it using the Sunroom shortcut (晴空之室), and test again.']:connectionIssues[result]||connectionIssues['config-error']);return
+   const configured=mac?
+    ['已写入项目配置。请在 Codex 设置的 Hooks 中审阅收尾钩子，保存工作后按 ⌘Q 完全退出，再从桌面的「晴空之室.command」重开并测试。','Project configured. Review the Stop hook in Codex settings. Save your work, quit with ⌘Q, reopen 晴空之室.command and test again.']:
+    ['已写入项目配置。请在 Codex 设置的 Hooks 中审阅收尾钩子，从托盘退出，再用晴空之室重开并测试。','Project configured. Review the Stop hook under Hooks in Codex settings. Quit Codex from the system tray, reopen it using the Sunroom shortcut (晴空之室), and test again.'];
+   finishTest(result==='configured'?configured:connectionIssues[result]||connectionIssues['config-error']);return
   }
   const reason=testComposer(chatId);
   if(reason){finishTest(reason);return}
