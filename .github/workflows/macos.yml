@@ -10,7 +10,19 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            check: Signed client and offline chats on Apple silicon
+            args: ''
+            artifact: sunroom-mac-offline
+          - os: macos-15-intel
+            check: Offline chats and whisper transport on Intel
+            args: '--offline'
+            artifact: sunroom-intel-offline
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -21,29 +33,13 @@ jobs:
           python-version: '3.11'
       - name: Identify the test environment
         run: sw_vers && uname -m && python3 --version
-      - name: Check the Mac ZIP, signed client and offline chat windows
-        run: bash tests/macos_ci.sh
+      - name: ${{ matrix.check }}
+        run: bash tests/macos_ci.sh ${{ matrix.args }}
       - name: Save synthetic chat screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: sunroom-mac-offline
+          name: ${{ matrix.artifact }}
           path: ${{ runner.temp }}/sunroom-evidence/*.png
           if-no-files-found: error
           retention-days: 5
-  whisper-transport:
-    # IPC and config tests only. The packaged client is tested on Apple silicon above.
-    runs-on: macos-15-intel
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.11'
-      - name: Check native sockets, project configuration and MCP with temporary data
-        run: |
-          sw_vers && uname -m && python3 --version
-          python3 -B tests/macos_check.py
-          python3 -B tests/whisper_check.py
