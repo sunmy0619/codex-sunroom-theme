@@ -4,9 +4,9 @@
 
 <p align="center">给 Codex 添一扇窗。</p>
 
-**macOS 试用分支**　面向 Apple 芯片的 Mac，请看[安装、试用和卸载说明](docs/macos.txt)。这个分支还在验证登录后的实际聊天体验，暂时没有悄悄话。下方的正式版安装步骤适用于 Windows。
+**macOS 试用分支**　面向 Apple 芯片的 Mac。v0.3.0-alpha.2 加入可选的悄悄话，默认关闭。已发布的 alpha.1 未包含此功能。**尚未经过真实登录后的聊天测试。** 请看 [Mac 安装、连接和卸载说明](docs/macos.txt)。下方的正式版安装步骤适用于 Windows。
 
-**macOS preview**　See the [Mac quick start](docs/macos.txt) for the Apple silicon preview. Signed-in chats still need feedback. Whispers are currently Windows-only.
+**macOS preview**　See the [Mac quick start](docs/macos.txt) for Apple silicon. Optional whispers are new in alpha.2 and off by default. Real signed-in chats have not been tested.
 
 <p align="center"><strong><a href="https://www.bilibili.com/video/BV1TiCBzLEN2/">▶ 在 B 站观看宣传片</a></strong></p>
 

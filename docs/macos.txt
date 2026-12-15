@@ -2,7 +2,8 @@
 ────────────────────────────────────────
 
 谢谢你来试住。这个版本给 Mac 上的 Codex 加了窗景、小龙娘、字体和上下文圆环。
-测试范围是 Apple 芯片的 Mac。Intel Mac 尚未验证。悄悄话暂未开放。
+本包为 v0.3.0-alpha.2，面向 Apple 芯片 Mac。Intel Mac 仅做离线测试，未验证官方客户端。
+尚未经过真实登录后的聊天测试，云端聊天和悄悄话测试使用虚构会话。
 
 第一次安装
 
@@ -25,6 +26,31 @@
 4. 看到「完成 install」后，双击桌面的「晴空之室.command」。
    出现「晴空之室正在启动」后就可以关闭终端窗口。打开 Codex 内的本地聊天。
    下次只需双击桌面入口。请保留解压文件夹，方便卸载。
+
+试试小龙娘的悄悄话（可选，默认关闭）
+
+1. 在你信任的本地项目里，打开一条有回复的聊天。进入「晴空之室设置 →
+   悄悄话」，开启总开关和「回答后说一句」，点「保存」。需要时也可以
+   开启「工作中插话」。只想让当前聊天安静时，勾选「仅静音本次聊天」。
+
+2. 等当前任务结束，清空输入框和附件，重新打开设置，点「连接并测试」。
+   首次连接会在当前受信任项目的 .codex/config.toml 里补上 sunroom_whisper
+   服务和收尾钩子。若已接通，点击会发送一条测试消息，使用一次模型对话。
+   配置含本机路径，共享项目前请检查改动。发现已有配置冲突时，请先核对。
+
+3. 若提示已写入配置，请在 Codex 设置的 Hooks 中审阅 Stop 钩子。核对项目、
+   Python 和脚本路径，确认脚本是安装目录里的 whisper.py，参数为 --finished。
+   认可后再信任。保存工作并按 ⌘Q 完全退出，从桌面「晴空之室.command」
+   重新打开同一聊天，再点「连接并测试」。
+
+4. 等这轮回答结束，查看龙角旁或侧栏的测试气泡。空间不足时可点「有一句
+   悄悄话」。看到带本轮云印的气泡才算接通。点击气泡可收起。平时模型会
+   根据对话内容决定是否说话，每一轮都可能保持安静。
+
+Mac 版使用当前用户的本机通信通道，无需额外安装 Python 库。模型调用可能
+增加用量和等待时间，工具详情里可能保留短句。关闭总开关并保存即可停用。
+若要彻底移除，卸载前还请在接入过的项目中仅移除 sunroom_whisper 服务及
+调用 whisper.py --finished 的 Stop 钩子，并检查对应的钩子信任记录。
 
 可以帮忙试这几件事吗？
 
@@ -55,4 +81,15 @@ Save work and quit with ⌘Q. In Terminal, type python3 -B followed by a space,
 drag Sunroom/manage.py into the window, add a space and install, then press Return.
 Open 晴空之室.command on the Desktop and select Codex. To go back, quit and
 use the original app. Replace install with uninstall to remove Sunroom.
-Preferences and personal artwork are kept. Whispers are unavailable in this preview.
+Preferences and personal artwork are kept. This preview targets Apple silicon.
+Real signed-in chats have not been tested. Intel checks use offline fixtures only.
+
+Whispers are optional and off by default. In a trusted local project chat,
+enable Whispers and Whisper after a reply, save, then reopen settings with
+an empty composer. Connect and test adds the MCP service and Stop hook to
+the project's .codex/config.toml if needed. Review the hook and its paths
+in Codex settings. Quit with ⌘Q and reopen 晴空之室.command. Once configured,
+Connect and test sends a test message using one model turn. Look for the
+matching bubble after the reply. To disconnect, switch whispers off, remove
+the sunroom_whisper service and its whisper.py --finished hook from each
+configured project, and review the corresponding hook trust settings.

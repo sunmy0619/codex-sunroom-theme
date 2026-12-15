@@ -1,7 +1,12 @@
 #!/bin/bash
-# This check runs only on a fresh hosted Apple silicon Mac. Do not use a personal profile.
+# This check runs only on a fresh hosted Mac. Do not use a personal profile.
 set -euo pipefail
-[[ "${GITHUB_ACTIONS:-}" = true && "$(uname -sm)" = 'Darwin arm64' ]]
+[[ "${GITHUB_ACTIONS:-}" = true && "$(uname -s)" = Darwin ]]
+case "$(uname -m):${1:-}" in
+  arm64:) arch=arm64; checksum=6ccded869a1211225ae94258a0988429fe02aedbdafd979e09fb91c9445a01b3 ;;
+  x86_64:--offline) arch=x64; checksum=1c1610dd4f2176690ad8b89a4db62f1beef155c05db372bd5c5c4493f5bc3091 ;;
+  *) exit 1 ;;
+esac
 cd "$(dirname "$0")/.."
 scratch="$(mktemp -d "$RUNNER_TEMP/sunroom.XXXXXXXX")"
 python3 -B tests/context_check.py
@@ -17,6 +22,45 @@ archives=("$scratch"/Sunroom-Mac-*.zip)
 preview=("$scratch/unpacked/"Sunroom-Mac-*)
 test -f "${preview[0]}/先读我.txt"
 cd "${preview[0]}/Sunroom"
+export HOME="$scratch/临时 用户"
+mkdir -p "$HOME/Applications" "$HOME/Desktop"
+installed="$HOME/Library/Application Support/Sunroom"
+
+offline_windows() {
+# Keep interactive tests independent of the signed client's login screen.
+# Pinned official Electron archive, SHA256 from the GitHub release manifest.
+curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+  --retry 2 --max-time 180 -o "$scratch/electron.zip" \
+  "https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-darwin-$arch.zip"
+echo "$checksum  $scratch/electron.zip" | shasum -a 256 -c -
+/usr/bin/ditto -x -k "$scratch/electron.zip" "$scratch/fixture"
+cat > "$scratch/fixture/desktop" <<'SH'
+#!/bin/sh
+exec "$(dirname "$0")/Electron.app/Contents/MacOS/Electron" "$GITHUB_WORKSPACE/tests/chat_host.cjs" "$@"
+SH
+chmod +x "$scratch/fixture/desktop"
+python3 -I -B -u "$GITHUB_WORKSPACE/tests/desktop_check.py" "$scratch/fixture/desktop"
+}
+
+# Exercise the packaged runtime on Intel without launching a vendor client.
+if [[ "$arch" = x64 ]]; then
+  mkdir -p "$HOME/Library/Application Support"
+  python3 -B - "$installed" <<'PY'
+from pathlib import Path
+import sys
+from manage import Installation
+
+Installation(Path(sys.argv[1]), Path.home() / 'Desktop').install()
+PY
+  cd "$installed"
+  offline_windows
+  cd "${preview[0]}/Sunroom"
+  python3 -B manage.py uninstall
+  test ! -e "$installed/start.py"
+  echo 'PASS Intel offline integration and removal'
+  exit 0
+fi
+
 mount="$scratch/installer"
 mkdir "$mount"
 trap 'hdiutil detach "$mount" -quiet || true' EXIT
@@ -36,13 +80,10 @@ for key in CFBundleExecutable CFBundleShortVersionString LSMinimumSystemVersion;
 done
 
 # Work on a disposable copy, leaving the mounted installer unchanged.
-export HOME="$scratch/临时 用户"
-mkdir -p "$HOME/Applications" "$HOME/Desktop"
 client="$HOME/Applications/ChatGPT.app"
 /usr/bin/ditto "$app" "$client"
 python3 -B manage.py check
 python3 -B manage.py install
-installed="$HOME/Library/Application Support/Sunroom"
 test -x "$HOME/Desktop/晴空之室.command"
 cd "$installed"
 python3 -B -u - "$client" <<'PY'
@@ -76,25 +117,15 @@ finally:
 PY
 python3 -I -B start.py --check
 
-# Keep interactive tests independent of the signed client's login screen.
-# Pinned official Electron archive, SHA256 from the GitHub release manifest.
-curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
-  --retry 2 --max-time 180 -o "$scratch/electron.zip" \
-  'https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-darwin-arm64.zip'
-echo "6ccded869a1211225ae94258a0988429fe02aedbdafd979e09fb91c9445a01b3  $scratch/electron.zip" | shasum -a 256 -c -
-/usr/bin/ditto -x -k "$scratch/electron.zip" "$scratch/fixture"
-cat > "$scratch/fixture/desktop" <<'SH'
-#!/bin/sh
-exec "$(dirname "$0")/Electron.app/Contents/MacOS/Electron" "$GITHUB_WORKSPACE/tests/chat_host.cjs" "$@"
-SH
-chmod +x "$scratch/fixture/desktop"
-python3 -I -B -u "$GITHUB_WORKSPACE/tests/desktop_check.py" "$scratch/fixture/desktop"
+offline_windows
 
 # Exercise the exact installed desktop command twice with a blank, disposable
 # profile. Ask AppKit to quit only this verified temporary bundle. No UI capture.
 python3 -B -u - "$client" <<'PY'
 from pathlib import Path
 import json, os, subprocess, sys, time
+from chatrelay import endpoint
+import fontprefs
 import macos
 
 home = Path.home()
@@ -103,7 +134,8 @@ assert app.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve())
 assert macos.client()['exe'] == macos.verified_client(app)
 entry = home / 'Desktop' / '晴空之室.command'
 state = Path('state.txt')
-settings = Path('fonts.v1.json').read_bytes()
+values, bad = fontprefs.read()
+assert not bad and values['whisperMode'] == 'off'
 env = dict(HOME=str(home), PATH=os.defpath, TMPDIR=os.environ['RUNNER_TEMP'],
            CODEX_HOME=str(home / 'blank-home'), CODEX_ELECTRON_USER_DATA_PATH=str(home / 'blank-profile'))
 
@@ -155,10 +187,14 @@ def wait_state(expected, seconds):
     raise AssertionError('Desktop command did not reach ' + expected)
 
 for attempt in (1, 2):
-    assert not macos.running_count()
+    assert not macos.running_count() and not endpoint(Path.cwd())
+    if attempt == 2:
+        assert fontprefs.save({**values, 'whisperMode':'natural'})
+    settings = Path('fonts.v1.json').read_bytes()
     state.write_text('', encoding='utf8')
     subprocess.run([entry], env=env, check=True, timeout=10)
     wait_state(' theme-ready', 90)
+    assert bool(endpoint(Path.cwd())) == (attempt == 2)
     quit_client()
     wait_state(' closed', 30)
     for _ in range(20):
@@ -166,7 +202,8 @@ for attempt in (1, 2):
             break
         time.sleep(.25)
     assert not macos.running_count() and settings == Path('fonts.v1.json').read_bytes()
-    print('PASS installed .command, signed blank client, normal quit and retained settings', attempt)
+    assert not endpoint(Path.cwd()) and not Path('whisper-session.bin').exists()
+    print('PASS signed blank client, .command, normal quit and retained settings, whispers', 'on' if attempt == 2 else 'off')
 PY
 
 cd "${preview[0]}/Sunroom"
