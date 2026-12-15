@@ -263,7 +263,11 @@ def restart(ui):
 
 def connect_button(ui):
     # The production handler intentionally ignores untrusted synthetic click().
-    ui.js("control('#connect-whisper').scrollIntoView({block:'center'})")
+    # Scroll just the dialog's list. The outer frame may have no scroll range.
+    ui.js("""(() => {
+        const list=control('.scroll'), row=rect(control('#connect-whisper')), bounds=rect(list);
+        list.scrollTop += row.top - bounds.top - (bounds.height - row.height) / 2;
+    })()""")
     ui.pointer("control('#connect-whisper')")
 
 
