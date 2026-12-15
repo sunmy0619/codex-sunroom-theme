@@ -122,6 +122,9 @@ class Desktop:
     def shot(self, name):
         assert self.js("document.body.dataset.fixture === 'primary' && location.hostname === '-' && !document.hidden")
         self.settle()
+        if name in ('07-working', '08-closing'):
+            self.expect("inside(bubble) && [...q('header').children].every(node => clearOf(bubble,node)) && "
+                        "clearOf(bubble,q('#editor'))")
         png = base64.b64decode(self.main('Page.captureScreenshot', format='png')['data'])
         assert png.startswith(b'\x89PNG') and len(png) > 15000
         (self.evidence / (name + '.png')).write_bytes(png)
