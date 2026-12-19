@@ -15,7 +15,9 @@ def start_process(exe,args,env,si,report):
   if alias:
    report('spawn',route='alias')
    try:
-    return subprocess.Popen([alias,*args[1:]],**options)
+    # Use the verified alias to launch, but keep ChatGPT.exe as argv[0].
+    # Otherwise notification activation can select a different profile and lock.
+    return subprocess.Popen(args,executable=alias,**options)
    except FileNotFoundError as err:
     # Only if the alias vanished before Windows created a process (e.g. Store update).
     if err.winerror not in (2,3):raise

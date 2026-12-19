@@ -93,7 +93,10 @@ class WindowsLaunch(unittest.TestCase):
                 transport.start_process(EXE, args, env, si, self.log)
                 popen.assert_called_once()
                 a, kw = popen.call_args
-                self.assertEqual(a[0], [alias or EXE, *args[1:]])
+                # Notification activation uses ChatGPT.exe. Keep argv[0] identical
+                # even when Windows must start the app through its registered alias.
+                self.assertEqual(a[0], [EXE, '--remote-debugging-pipe', '--remote-debugging-io-pipes=200,201'])
+                self.assertEqual(kw.get('executable'), alias)
                 self.assertIs(kw['env'], env)
                 self.assertIs(kw['startupinfo'], si)
                 self.assertNotIn('shell', kw)
@@ -105,7 +108,8 @@ class WindowsLaunch(unittest.TestCase):
         with patch.object(transport, 'desktop_alias', return_value=nullcontext(ALIAS)), \
              patch.object(transport.subprocess, 'Popen', side_effect=[ctypes.WinError(2), 'ok']) as start:
             self.assertEqual(transport.start_process(EXE, [EXE], {}, None, self.log), 'ok')
-            self.assertEqual([c.args[0][0] for c in start.call_args_list], [ALIAS, EXE])
+            self.assertEqual([c.args[0] for c in start.call_args_list], [[EXE], [EXE]])
+            self.assertEqual([c.kwargs.get('executable') for c in start.call_args_list], [ALIAS, None])
             self.assertIn('alias-missing', self.history.read_text('ascii'))
 
     def test_access_denied_before_theme_is_specific_and_not_retried(self):
@@ -119,6 +123,7 @@ class WindowsLaunch(unittest.TestCase):
                 popen.assert_called_once()
                 rooms.assert_not_called()
                 self.assertIn('WinError 5', launch.notice.call_args.args[0])
+                self.assertIn('商店桌面别名' if alias else '商店程序路径', launch.notice.call_args.args[0])
                 self.assertIn('spawn PermissionError WinError 5', (self.root/'state.txt').read_text('utf8'))
                 lines = self.history.read_text('ascii').splitlines()
                 self.assertIn('route='+('alias' if alias else 'direct'), lines[-2])
