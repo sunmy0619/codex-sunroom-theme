@@ -108,18 +108,9 @@ def shortcut_bytes(folder, icon=None):
     if not pythonw.is_file():
         raise FileNotFoundError('找不到同版本 pythonw.exe')
     script = r"""
-    $ws=New-Object -ComObject WScript.Shell
-    $s=$ws.CreateShortcut($env:SUN08_LNK)
-    $s.TargetPath=$env:SUN08_PY
-    $s.Arguments='-I -B "'+$env:SUN08_BOOT+'"'
-    $s.WorkingDirectory=$env:SUN08_DIR
-    $s.Description=$env:SUN08_DESCRIPTION
-    $s.Save()
-    $v=$ws.CreateShortcut($env:SUN08_LNK)
-    if($v.TargetPath -ne $s.TargetPath -or $v.Arguments -ne $s.Arguments -or $v.WorkingDirectory -ne $s.WorkingDirectory){throw 'shortcut verification failed'}
-    if($env:SUN08_ICON){
-      # WScript.Shell's IconLocation can narrow paths to the Windows ANSI code page.
-      Add-Type -TypeDefinition @'
+    # WScript.Shell can silently replace Unicode in the arguments and working
+    # directory, even when its own read-back claims that they match.
+    Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
@@ -142,31 +133,54 @@ interface IShellLinkW {
     void SetShowCmd(int command);
     void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length, out int index);
     void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+    void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+    void Resolve(IntPtr hwnd, uint flags);
+    void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
 }
 
-public static class SunroomShortcutIcon {
-    public static void Set(string shortcut, string icon) {
+public static class SunroomShortcut {
+    public static void Create(string shortcut, string exe, string args, string folder, string description, string icon) {
         var clsid = new Guid("00021401-0000-0000-C000-000000000046");
         var link = Activator.CreateInstance(Type.GetTypeFromCLSID(clsid));
         try {
-            var file = (IPersistFile)link;
-            file.Load(shortcut, 0);
-            ((IShellLinkW)link).SetIconLocation(icon, 0);
-            file.Save(shortcut, true);
-            file.Load(shortcut, 0);
+            var shell = (IShellLinkW)link;
+            shell.SetPath(exe);
+            shell.SetArguments(args);
+            shell.SetWorkingDirectory(folder);
+            shell.SetDescription(description);
+            if (!String.IsNullOrEmpty(icon)) shell.SetIconLocation(icon, 0);
+            ((IPersistFile)link).Save(shortcut, true);
+        } finally {
+            Marshal.FinalReleaseComObject(link);
+        }
+        link = Activator.CreateInstance(Type.GetTypeFromCLSID(clsid));
+        try {
+            ((IPersistFile)link).Load(shortcut, 0);
+            var shell = (IShellLinkW)link;
             var stored = new StringBuilder(32768);
-            int index;
-            ((IShellLinkW)link).GetIconLocation(stored, stored.Capacity, out index);
-            if (index != 0 || !String.Equals(stored.ToString(), icon, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Shortcut icon verification failed");
+            shell.GetPath(stored, stored.Capacity, IntPtr.Zero, 4);
+            if (!String.Equals(stored.ToString(), exe, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Shortcut interpreter verification failed");
+            shell.GetArguments(stored, stored.Capacity);
+            if (!String.Equals(stored.ToString(), args, StringComparison.Ordinal))
+                throw new InvalidOperationException("Shortcut arguments verification failed");
+            shell.GetWorkingDirectory(stored, stored.Capacity);
+            if (!String.Equals(stored.ToString(), folder, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Shortcut directory verification failed");
+            if (!String.IsNullOrEmpty(icon)) {
+                int index;
+                shell.GetIconLocation(stored, stored.Capacity, out index);
+                if (index != 0 || !String.Equals(stored.ToString(), icon, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Shortcut icon verification failed");
+            }
         } finally {
             Marshal.FinalReleaseComObject(link);
         }
     }
 }
 '@
-      [SunroomShortcutIcon]::Set($env:SUN08_LNK, $env:SUN08_ICON)
-    }
+    $arguments='-I -B "'+$env:SUN08_BOOT+'"'
+    [SunroomShortcut]::Create($env:SUN08_LNK, $env:SUN08_PY, $arguments, $env:SUN08_DIR, $env:SUN08_DESCRIPTION, $env:SUN08_ICON)
     """
     with tempfile.TemporaryDirectory(prefix='sunroom-shortcut-') as temp:
         path = Path(temp) / 'sunroom.lnk'
@@ -242,7 +256,10 @@ class Installation:
                 if current is not None and name not in previous:
                     raise ValueError(f'同名文件来源未知：{name}')
                 changes.append((path, current, payload.get(name)))
-            reuse_link = link is not None and link_path == self.link and (ICON in files) == (ICON in previous)
+            # Refresh a verified, installer-owned legacy link on upgrade. Its
+            # icon can be correct while its script path contains question marks.
+            reuse_link = (link is not None and link_path == self.link and old is not None
+                          and old['version'] == meta['version'] and previous == files)
             new_link = link if reuse_link else shortcut_bytes(self.folder, ICON if ICON in files else None)
             links = shortcut_changes(link_path, link, self.link, new_link)
             identifier = old['backup'] if old else None
@@ -312,11 +329,18 @@ def main():
         parser.error('需要 Windows 和 Python 3.11 或更新版本')
     if action in ('check', 'install'):
         from launch import client
-        spec = client()
+        from winclient import desktop_alias, package_version
+        try:
+            spec = client()
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            parser.error(f'未能确认当前用户的微软商店版 Codex（{type(error).__name__}）。请先检查商店安装状态。')
         if not Path(sys.executable).with_name('pythonw.exe').is_file():
             parser.error('找不到同版本 pythonw.exe')
-        print('已识别微软商店 Codex。相关进程数', spec['running'])
+        print('已识别微软商店 Codex', package_version(spec['exe']), '相关进程数', spec['running'])
         if action == 'check':
+            with desktop_alias(spec['exe']) as alias:
+                print('预计启动入口', '商店桌面别名' if alias else '商店程序路径（未识别到匹配的桌面别名）')
+            print('此项只检查安装和入口。可用 python -I -B start.py --check 单独检查空白配置。')
             return
     folder = Path(os.environ['LOCALAPPDATA']) / 'SunroomCandidate'
     desktop = Path(powershell("[Environment]::GetFolderPath('DesktopDirectory')"))

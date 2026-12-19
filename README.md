@@ -36,14 +36,16 @@ GPT Dot 也给自己设计了一套小白龙头像和动作。[看她挥手、�
 
 ## 安装与恢复
 
-需要 Windows、微软商店版 Codex 和 Python 3.11 或更新版本（含 `pythonw.exe`）。从 [Releases](https://github.com/sunmy0619/codex-sunroom-theme/releases) 下载 ZIP 并解压。保存工作，从系统托盘完全退出 Codex，在解压后的目录运行。
+需要 Windows、微软商店版 ChatGPT / Codex 和 Python 3.11 或更新版本（含 `pythonw.exe`）。下载 [Windows 最新正式版](https://github.com/sunmy0619/codex-sunroom-theme/releases/latest) 的 `Sunroom-v版本号.zip`，解压到新目录。保存工作，从系统托盘完全退出 ChatGPT / Codex，在有 `manage.py` 的目录运行以下命令。
 
 ```powershell
 python -B manage.py check
 python -B manage.py install
 ```
 
-安装完成后，双击桌面上蓝紫色小云图标「晴空之室」。已有 0.1.0 的用户可以直接运行新版安装命令，安装器会替换原来的「晴空之室 · 本地候选」入口并保留偏好。
+安装完成后，双击桌面上蓝紫色小云图标「晴空之室」。从旧版升级可以直接运行新版安装命令，原有偏好和自选窗景会保留。
+
+如果旧版提示 **PermissionError**、**WinError 5** 或找不到 Codex CLI，请先升级。若仍启动失败，参考[启动排查](docs/guide.md#启动排查)。无需以管理员身份运行或更改 WindowsApps 权限。
 
 **想回到官方界面时，从托盘完全退出，再用原来的 Codex 图标打开。**
 

@@ -81,15 +81,17 @@ class ChatRelay:
         self.relay = Relay(self, 'natural', True)
         self.relay.encrypted = True
         self.path = folder / 'whisper-session.bin'
-        self.descriptor = protect(json.dumps({**self.relay.environment(),'pid':os.getpid(),'birth':live_process(os.getpid())}).encode())
         try:
-            with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
-                temp = Path(f.name)
-                f.write(self.descriptor)
+            self.descriptor = protect(json.dumps({**self.relay.environment(),'pid':os.getpid(),'birth':live_process(os.getpid())}).encode())
+            temp = None
             try:
+                with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
+                    temp = Path(f.name)
+                    f.write(self.descriptor)
                 os.replace(temp, self.path)
             finally:
-                temp.unlink(missing_ok=True)
+                if temp is not None:
+                    temp.unlink(missing_ok=True)
         except BaseException:
             self.relay.close()
             raise
@@ -106,6 +108,10 @@ class ChatRelay:
         try:
             if self.path.is_file() and self.path.read_bytes() == self.descriptor:
                 self.path.unlink()
+        except OSError:
+            # Another process can hold the file open at shutdown. endpoint()
+            # rejects stale descriptors by process ID and creation time.
+            pass
         finally:
             self.relay.close()
 

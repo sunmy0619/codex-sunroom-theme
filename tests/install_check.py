@@ -103,6 +103,10 @@ def main():
         assert not legacy_shortcut.exists()
         # The link must preserve the Unicode install path, including the Chinese folder name.
         assert str(folder / ICON).encode('utf-16-le') in new_shortcut
+        args = '-I -B "' + str(folder / 'start.py') + '"'
+        for text in (str(folder), args):
+            data = text.encode('utf-16-le')
+            assert (len(data)//2).to_bytes(2, 'little') + data in new_shortcut
         install.install()
         assert all(digest((folder / n).read_bytes()) == h for n, h in current['files'].items())
         assert prefs.read_bytes() == original and shortcut.read_bytes() == new_shortcut
