@@ -3,7 +3,9 @@ import queue,ctypes,os,sys,subprocess,time,json,winreg,datetime
 from ctypes import wintypes
 from pathlib import Path
 from engine import Rooms, Pipes, here
-from transport import WindowListTimeout
+from transport import WindowListTimeout, quiet
+from startup_log import StartupLog
+from winclient import store_client, package_exe, package_version
 K=ctypes.WinDLL('kernel32',use_last_error=True)
 K.CreateMutexW.restype=K.OpenEventW.restype=ctypes.c_void_p
 K.CloseHandle.argtypes=K.SetEvent.argtypes=[ctypes.c_void_p]
@@ -13,19 +15,24 @@ def log(text):
  try:(here/'state.txt').write_text(datetime.datetime.now().isoformat(timespec='seconds')+' '+text,encoding='utf8')
  except OSError:pass
 def client():
+ try:return store_client()
+ except (OSError,AttributeError):
+  return appx_client()
+def appx_client():
  script=r"""
 $ErrorActionPreference='Stop'
 $env:PSModulePath="$PSHOME\Modules;"+$env:PSModulePath
-$p=Get-AppxPackage -Name OpenAI.Codex
+$items=@(Get-AppxPackage -Name OpenAI.Codex)
+if($items.Count -ne 1){throw 'package'}
+$p=$items[0]
 if($p.SignatureKind -ne 'Store' -or $p.PackageFamilyName -ne 'OpenAI.Codex_2p2nqsd0c76g0'){throw 'package'}
-$x=Join-Path $p.InstallLocation 'app\ChatGPT.exe'
-if(!(Test-Path -LiteralPath $x)){throw 'executable'}
 $running=@(Get-Process -Name ChatGPT -ErrorAction SilentlyContinue | Where-Object {$_.Path -like '*\WindowsApps\OpenAI.Codex_*__2p2nqsd0c76g0\app\ChatGPT.exe'}).Count
 [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
-[pscustomobject]@{exe=$x;running=$running}|ConvertTo-Json -Compress
+[pscustomobject]@{location=$p.InstallLocation;name=$p.PackageFullName;running=$running}|ConvertTo-Json -Compress
 """
  shell=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
- return json.loads(subprocess.check_output([str(shell),'-NonInteractive','-NoProfile','-Command',script],creationflags=subprocess.CREATE_NO_WINDOW,timeout=18).decode('utf-8-sig'))
+ info=json.loads(subprocess.check_output([str(shell),'-NonInteractive','-NoProfile','-Command',script],creationflags=subprocess.CREATE_NO_WINDOW,stderr=subprocess.DEVNULL,timeout=18).decode('utf-8-sig'))
+ return dict(exe=str(package_exe(info['location'],info['name'])),running=info['running'],lookup='appx')
 def legacy():
  return Path(os.environ['LOCALAPPDATA'])/'CloudWindowCodex'/'Cloud.exe'
 def auto():
@@ -94,26 +101,37 @@ def initial_targets(p):
    detail='启动通信管道已断开或读写失败'
   raise StartupError('获取窗口列表（Target.getTargets）失败：'+detail) from None
 
-def theme(exe,probe=False):
- p=Pipes(exe,isolated=probe)
+def theme(exe,probe=False,report=quiet):
+ report('prepare')
+ p=Pipes(exe,isolated=probe,report=report)
  started=time.monotonic()
  launch_time=datetime.datetime.now().isoformat(timespec='seconds')
  stopped=False
  renderer=None
  try:
   last='';loaded=False;reason='closed';results=[]
+  report('created',identity=getattr(p,'identity','unknown'))
   first_targets=initial_targets(p)
+  report('targets')
   waiting_for_window=not probe and visible_process_window(p.proc.pid) is False
   p.reply_timeout=STARTUP_REPLY_SECONDS
   p.reply_deadline=time.monotonic()+(PROBE_READY_SECONDS if probe else LAUNCH_READY_SECONDS)
+  report('assets')
   renderer=Rooms(p)
-  if not probe:renderer.start_chats()
+  if not probe:
+   # The optional local relay may be locked or unavailable. Rooms can
+   # render the theme and context meter without a whisper connection.
+   try:renderer.start_chats()
+   except OSError as err:
+    report('whisper-unavailable',kind=type(err).__name__,winerror=getattr(err,'winerror',None))
+  report('theme-loading')
   while p.proc.poll() is None:
    try:
     targets,first_targets=first_targets,None
     results=renderer.tick(targets)
     active=any(isinstance(r,dict) and r.get('active') and r.get('painted') for r in results)
     ready=any(isinstance(r,dict) and r.get('css') for r in results)
+    if not loaded and (ready or active):report('theme-ready')
     loaded |= ready or active
     if loaded:
      p.reply_timeout=p.DEFAULT_REPLY_SECONDS
@@ -130,7 +148,9 @@ def theme(exe,probe=False):
      if 'iconKinds' in page:state+=" icons="+(','.join(kinds) or 'none')
     if state!=last:log(('test ' if probe else '')+state);last=state
     if ready and probe:
-     print('blank profile theme ready',results,'port file:',(p.profile/'DevToolsActivePort').exists(),flush=True);return
+     port=(p.profile/'DevToolsActivePort').exists()
+     report('check-ready',port=int(port))
+     print('blank profile theme ready | port file:',port,flush=True);return
     if not loaded and time.monotonic()>=p.reply_deadline and not renderer.saw_theme_page:
      raise WindowListTimeout('尚未发现可加载主题的页面')
    except (ValueError,RuntimeError,KeyError):
@@ -159,15 +179,17 @@ def theme(exe,probe=False):
     raise StartupError('已收到窗口列表，启动等待结束：'+detail)
    editing=any(isinstance(r,dict) and r.get('editing') for r in results)
    fast=editing or renderer.context_usage.pending or renderer.chat_relay and renderer.values['whisperMode']!='off'
-   time.sleep(.25 if fast else .7 if probe or last=='waiting' else 1.2)
+   time.sleep(.2 if not loaded and time.monotonic()-started<6 else
+              .25 if fast else .7 if probe or last=='waiting' else 1.2)
   if not loaded:
    code=p.proc.poll()
    detail='通信管道已关闭' if code is None else f'启动进程退出码 {code}'
    raise StartupError('已收到窗口列表，但主题就绪前连接结束：'+detail)
   if probe:raise RuntimeError('Unexpected exit')
  except StartupError as err:
-  if probe:raise
   code=p.proc.poll()
+  report('startup-ended',code=code)
+  if probe:raise
   if code is None:
    visible=visible_process_window(p.proc.pid)
    state={True:'此进程有可见窗口',False:'未观察到此进程的可见窗口',None:'窗口状态未知'}[visible]
@@ -180,33 +202,70 @@ def theme(exe,probe=False):
    elif loaded and p.proc.poll() is None:p.proc.wait()
   finally:p.close()
   if not probe:
+   code=p.proc.poll()
+   if loaded:report('exit' if code is not None else 'disconnected',code=code)
    if stopped and auto() and legacy().is_file():
     try:subprocess.Popen([str(legacy())],cwd=legacy().parent,creationflags=subprocess.CREATE_NO_WINDOW)
     except OSError:reason='closed legacy unavailable'
+   if code:reason+=f' exit={code}'
    log(reason)
-def main():
+
+def lookup(report):
+ report('lookup')
+ spec=client()
+ resources=Path(spec['exe']).parent/'resources'
+ def available(name):
+  try:return int((resources/name).is_file())
+  except OSError:return -1
+ report('package',source=spec.get('lookup','appx'),version=package_version(spec['exe']),
+        running=spec['running'],cli=available('codex.exe'),rg=available('rg.exe'),node=available('cua_node/bin/node.exe'))
+ return spec
+
+def main(report=quiet):
  if '--check' in sys.argv:
-  spec=client();print('verified package',spec['exe'],'existing processes',spec['running'],flush=True)
-  theme(spec['exe'],True);return
+  spec=lookup(report)
+  print('verified package',package_version(spec['exe']),'existing processes',spec['running'],flush=True)
+  theme(spec['exe'],True,report);return
  lock=K.CreateMutexW(None,False,r'Local\SunroomEmbeddedV2')
  if not lock:raise OSError()
  if ctypes.get_last_error()==183:
+  report('already-running')
   os.startfile(r'shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App');return
- spec=client()
+ spec=lookup(report)
  while spec['running']:
-  if notice('当前 Codex 仍在运行。请先保存工作并从系统托盘完全退出 Codex，然后点“重试”。\n\n取消会保留当前窗口，不会强制结束任何任务。',0x35)!=4:return
-  spec=client()
- theme(spec['exe'])
+  if notice('当前 Codex 仍在运行。请先保存工作并从系统托盘完全退出 Codex，然后点“重试”。\n\n取消会保留当前窗口，不会强制结束任何任务。',0x35)!=4:
+   report('cancelled');return
+  spec=lookup(report)
+ theme(spec['exe'],report=report)
 def run():
- try:main()
+ probe='--check' in sys.argv
+ report=StartupLog(here,probe)
+ report('start',python='.'.join(map(str,sys.version_info[:3])),isolated=sys.flags.isolated,
+        entry='pythonw' if Path(sys.executable).stem.lower()=='pythonw' else 'python')
+ try:main(report)
  except StartupError as e:
+  report.failure(e)
   log(str(e))
-  if '--check' in sys.argv:raise SystemExit(str(e)) from None
+  if probe:raise SystemExit(str(e)) from None
   notice(str(e)+'。可用原图标打开 Codex。',48)
  except Exception as e:
-  log('error '+type(e).__name__)
-  if '--check' in sys.argv:raise
-  notice('主题未能启动。请用原图标打开 Codex。\n错误类型：'+type(e).__name__,48)
+  stage=report.stage
+  report.failure(e)
+  winerror=getattr(e,'winerror',None)
+  detail=type(e).__name__+(f' WinError {winerror}' if winerror is not None else '')
+  log(f'error {stage} {detail}')
+  if stage=='spawn' and isinstance(e,PermissionError):
+   entry='商店桌面别名' if report.route=='alias' else '商店程序路径'
+   msg=f'Windows 拒绝从{entry}启动 Codex（{detail}）。请先用官方图标打开，检查“管理应用执行别名”中的 chatgpt-desktop.exe 是否启用。无需修改 WindowsApps 权限。'
+  elif stage=='assets' and isinstance(e,PermissionError):
+   msg=f'无法读取晴空之室的主题文件（{detail}）。请保存工作并从托盘退出 Codex，用新版安装包重新安装主题。'
+  elif stage=='lookup':
+   msg=f'未能确认当前用户的微软商店版 Codex（{detail}）。请先用官方图标打开并检查商店安装状态。'
+  elif stage=='already-running':
+   msg=f'晴空之室已在运行，未能切回 Codex（{detail}）。请从任务栏或系统托盘打开已有窗口。'
+  else:msg=f'主题未能启动（{stage}，{detail}）。可用原图标打开 Codex。'
+  if probe:raise SystemExit(msg) from None
+  notice(msg,48)
 
 
 if __name__=='__main__':run()

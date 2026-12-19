@@ -1,5 +1,16 @@
 # 晴空之室更新日志
 
+## v0.2.3 · Windows 启动权限与闪退修复（2026-12-18）
+
+- **减少启动时的拒绝访问。** 晴空之室优先使用核验过的微软商店入口，不再把受保护的 WindowsApps 目录用作启动工作目录。如果悄悄话的连接文件被占用，本次只暂停悄悄话，主题仍可加载。
+- **修复部分电脑上的启动闪退。** 使用商店入口时可保留客户端的商店身份，减少因找不到 Codex CLI 而退出的情况。感谢 [#15](https://github.com/sunmy0619/codex-sunroom-theme/issues/15) 的反馈者提供排查过程并帮忙复测。
+- **缩短启动前的等待，修复中文路径。** 优先直接向 Windows 查询当前商店包。安装器会重新写入并核对桌面快捷方式，避免中文路径变成问号。
+- **启动失败时更容易定位原因。** 提示会区分商店启动、主题文件读取等环节。需要反馈时，可查看本机的 `startup.log`。[启动排查](https://github.com/sunmy0619/codex-sunroom-theme/blob/v0.2.3/docs/guide.md#启动排查)
+
+**安装或升级**　下载 [Sunroom-v0.2.3.zip](https://github.com/sunmy0619/codex-sunroom-theme/releases/download/v0.2.3/Sunroom-v0.2.3.zip)，解压到新目录。保存工作并从系统托盘完全退出 ChatGPT / Codex，在能看到 `manage.py` 的目录运行 `python -B manage.py install`，再双击桌面「晴空之室」。原有设置和自选窗景会保留。无需以管理员身份运行或修改 WindowsApps 权限。
+
+**English**　Sunroom v0.2.3 for Windows prefers the verified Microsoft Store launch alias to reduce access errors and CLI startup failures. A locked whisper file no longer blocks the theme. This release also speeds up package lookup, fixes shortcuts with Chinese paths and adds a small local startup log. To upgrade, extract the ZIP to a new folder, quit ChatGPT / Codex from the system tray, run `python -B manage.py install` in the folder containing `manage.py`, then reopen Sunroom.
+
 ## v0.2.2 · 右键菜单与图片预览修复（2026-12-14）
 
 - **右键时保留窗景。** 在左侧栏打开聊天菜单，背景、侧栏配色、图标和输入框样式会保留。按 Esc 或点空白处收起菜单后，可以直接继续输入。

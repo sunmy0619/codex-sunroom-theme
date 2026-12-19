@@ -6,6 +6,7 @@ fontpack.json
 daily-mute.sqlite3*
 whisper-session.bin
 state.txt
+startup.log
 .sunroom-install.json
 .sunroom-install.lock
 .rollback-*/
