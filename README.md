@@ -4,9 +4,9 @@
 
 <p align="center">给 Codex 添一扇窗。</p>
 
-<p align="center"><strong><a href="https://github.com/sunmy0619/codex-sunroom-theme/releases/latest">Windows 正式版</a>　·　<a href="https://github.com/sunmy0619/codex-sunroom-theme/releases/tag/v0.3.0-alpha.3">Mac 测试版</a></strong></p>
+<p align="center"><strong><a href="https://github.com/sunmy0619/codex-sunroom-theme/releases/latest">Windows 正式版</a>　·　<a href="https://github.com/sunmy0619/codex-sunroom-theme/releases?q=%22Sunroom%2DMac%22">Mac 测试版</a></strong></p>
 
-**Mac 用户请看这里**　[Apple 芯片 Mac 试用指南](https://github.com/sunmy0619/codex-sunroom-theme/blob/v0.3.0-alpha.3/docs/macos.txt)。Mac 版仍在测试，真实登录后的聊天和悄悄话尚待验证。Intel 仅做离线测试。下文的安装命令适用于 Windows。
+**Mac 用户请看这里**　在上方 Mac 测试版列表中选最新的 `Sunroom-Mac-*.zip`，请按包内的《先读我.txt》安装。面向 Apple 芯片。Mac 版仍在测试，真实登录后的聊天和悄悄话尚待验证。Intel 仅做离线测试。下文的安装命令适用于 Windows。
 
 <p align="center"><strong><a href="https://www.bilibili.com/video/BV1TiCBzLEN2/">▶ 在 B 站观看宣传片</a></strong></p>
 
@@ -65,7 +65,7 @@ python -B manage.py uninstall
 
 ## English
 
-[Apple silicon Mac preview](https://github.com/sunmy0619/codex-sunroom-theme/releases/tag/v0.3.0-alpha.3) · [Mac guide](https://github.com/sunmy0619/codex-sunroom-theme/blob/v0.3.0-alpha.3/docs/macos.txt). Signed-in chats remain unverified. Intel testing is offline only.
+[Apple silicon Mac preview](https://github.com/sunmy0619/codex-sunroom-theme/releases?q=%22Sunroom%2DMac%22) · Choose the newest `Sunroom-Mac-*.zip` and follow the enclosed guide. Signed-in chats remain unverified. Intel testing is offline only.
 
 Sunroom is a cozy theme for the Microsoft Store version of Codex on Windows. It adds a window that changes with the time of day, a little dragon companion, custom icons and fonts, and an optional whisper feature. Switch settings to English at the top of the panel. In Room, adjust background opacity and choose Compact, Detailed or Off for the local chat context meter. Preview five animations in Little Dragon. Download and extract the latest ZIP, quit Codex from the system tray, and run `python -B manage.py install` from the extracted folder. Launch it from the blue-purple cloud shortcut named 「晴空之室」. To remove Sunroom, quit it from the tray and run `python -B manage.py uninstall`. [Releases](https://github.com/sunmy0619/codex-sunroom-theme/releases)
 
