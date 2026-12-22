@@ -1,5 +1,12 @@
 # 晴空之室更新日志
 
+## v0.2.4 · Windows 启动和页面兼容修复（2026-12-22）
+
+- **修复部分跨盘安装时的启动误报。** 商店路径与进程路径不同，新版会核对是否为同一个文件，再检查商店包身份。若仍无法确认，启动器会停下并给出排查步骤。感谢 [@kami-poi](https://github.com/sunmy0619/codex-sunroom-theme/pull/21) 复现并提交修复，详见 [#20](https://github.com/sunmy0619/codex-sunroom-theme/issues/20)。
+- **调整 ChatGPT Work 的悄悄话识别。** 已有回复的本地项目聊天可在侧栏折叠、置顶重复或输入框与消息分开显示时识别。换项目要单独连接，仍需当前模式支持工具和 Stop 钩子。[连接说明](https://github.com/sunmy0619/codex-sunroom-theme/blob/v0.2.4/docs/guide.md#chatgpt-work-和-codex-的悄悄话)
+- **修复 Dot 白底、插件列表和宽侧栏布局。** 保留消息、卡片、输入框和弹窗底色。拉宽侧栏时，新聊天壁纸按比例延伸到底部。Dot 仅显示窗景。
+- **减少点击 Windows 通知时多开客户端窗口的问题。** 感谢 [#18](https://github.com/sunmy0619/codex-sunroom-theme/pull/18) 的修复。
+
 ## v0.2.3 · Windows 启动权限与闪退修复（2026-12-18）
 
 - **减少启动时的拒绝访问。** 晴空之室优先使用核验过的微软商店入口，不再把受保护的 WindowsApps 目录用作启动工作目录。如果悄悄话的连接文件被占用，本次只暂停悄悄话，主题仍可加载。

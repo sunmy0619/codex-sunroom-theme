@@ -160,6 +160,21 @@ class WindowsLaunch(unittest.TestCase):
                 self.assertIn('at=spawn kind=PermissionError winerror=5', lines[-1])
                 self.assertNotIn('WindowsApps', '\n'.join(lines))
 
+    def test_mismatched_process_stops_before_theme_and_has_recovery_steps(self):
+        with patch.object(transport, 'start_process', return_value=Mock()) as start, \
+             patch.object(transport, 'process_identity', return_value='mismatch'), \
+             patch.object(launch, 'client', return_value=dict(exe=EXE, running=0)), \
+             patch.object(launch.ctypes, 'get_last_error', return_value=0), \
+             patch.object(launch, 'Rooms') as rooms, patch.object(sys, 'argv', ['start.py']):
+            launch.run()
+            start.assert_called_once()
+            rooms.assert_not_called()
+            message = launch.notice.call_args.args[0]
+            for detail in ('identity-mismatch', '官方图标', '版本号', '安装盘符'):
+                self.assertIn(detail, message)
+            self.assertNotIn(EXE, message)
+            self.assertIn('at=identity-mismatch kind=OSError', self.history.read_text('ascii'))
+
     def test_locked_whisper_file_does_not_block_desktop_theme(self):
         # Use Windows file sharing rules to make the actual os.replace fail.
         path = self.root/'whisper-session.bin'
