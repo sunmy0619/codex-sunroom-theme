@@ -58,7 +58,7 @@
   const haloX=x(c.ring.x),haloY=y(c.ring.y);
   const lift=Math.min(10,Math.max(0,haloY-Math.max(0,m.top)-15));
   if(top<ceiling||top+86>floor)return null;
-  const hard='header button,[data-app-shell-page-header],[data-sun-composer],pre,code,table,button,[role=alert],[role=status],[role=menu],[role=dialog],[data-whisper-avoid],[data-user-message-bubble],input,textarea,[contenteditable=true],video,iframe,canvas:not([data-sun-decor] canvas)';
+  const hard='header > *,header:not(:has(*)),[data-app-shell-page-header],[data-sun-composer],pre,code,table,button,[role=alert],[role=status],[role=menu],[role=dialog],[data-whisper-avoid],[data-user-message-bubble],input,textarea,[contenteditable=true],video,iframe,canvas:not([data-sun-decor] canvas)';
   const turns='[data-turn-key],[data-message-author-role],[data-final-response],.markdown';
   const fixed=[],rows=[];
   for(const el of c.main.querySelectorAll(hard+','+turns)){
