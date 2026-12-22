@@ -318,6 +318,10 @@ def deliver_whispers(ui, config):
     common = [sys.executable, '-I', '-B', str(Path.cwd() / 'whisper.py')]
     assert command == [*common, '--daily'] and hook == shlex.join([*common, '--finished'])
     project = config.parent.parent
+    # Model a Work pane without sidebar or active-page markers. The second
+    # window stays in a normal Codex chat throughout the transport test.
+    ui.js("(q('main').removeAttribute('data-app-shell-active-page'), q('#a').removeAttribute('data-app-action-sidebar-thread-active'), true)")
+    ui.rooms.tick()
     ui.settings()
     ui.expect("control('#whisper-enabled').checked && control('#whisper-working').checked")
     connect_button(ui)
@@ -386,7 +390,7 @@ def deliver_whispers(ui, config):
     ui.expect('!panel && !bubble')
     assert not endpoint(Path.cwd())
     assert submit('off', 'working', working, thread=second) == 'skipped'
-    print('PASS live MCP + Stop, working cooldown, dismissal, final marker, matched turn, two windows, mute and opt-out')
+    print('PASS local Work fixture + live MCP + Stop, working cooldown, dismissal, final marker, matched turn, two windows, mute and opt-out')
 
 
 def main():

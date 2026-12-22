@@ -257,6 +257,45 @@ window.cancelAnimationFrame=clearTimeout;
  currentRow.dataset.appActionSidebarThreadId='local:'+owner;
  const frameOwner=composerBox.parentElement;
  frameOwner.dataset.mapComposerConversation=owner;
+ // Work's local pane may have no active-page wrapper or sidebar row.
+ const workTurn='bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+ delete pane.dataset.appShellActivePage;
+ delete currentRow.dataset.appActionSidebarThreadActive;
+ Object.assign(reply.dataset,{responseUpdateThread:owner,responseUpdateTurn:workTurn,finalResponse:''});
+ sunroom.fonts({whisperMode:'natural',whisperClosing:true},false,22,null);
+ await sleep(40);
+ const work=port.view(),line={phase:'closing',text:'小云收到试信啦。'};
+ if(work.chat!==owner||work.turn!==workTurn||!work.visible||!work.final||!port.finalSeen(owner,workTurn))
+  throw Error('Work local turn');
+ if(!port.policy(owner,false,1)||!port.retain(owner,work.epoch,'example',line)||!port.view().hasRetained)
+  throw Error('Work missing whisper');
+ frameOwner.dataset.mapComposerConversation=workTurn;
+ if(port.view().chat||port.view().hasRetained||port.retain(owner,work.epoch,'old',line))
+  throw Error('Work composer changed');
+ frameOwner.dataset.mapComposerConversation=owner;
+ reply.dataset.responseUpdateHost='remote';
+ if(port.view().chat||port.finalSeen(owner,workTurn))throw Error('Work remote response');
+ reply.dataset.responseUpdateHost='local';
+ const workBody=reply.parentElement;
+ workBody.dataset.appShellActivePage='true';
+ if(port.view().chat!==owner||!port.finalSeen(owner,workTurn))throw Error('Work sibling footer');
+ delete workBody.dataset.appShellActivePage;
+ const oldPage=document.createElement('section');
+ oldPage.dataset.appShellActivePage='true';document.body.append(oldPage);
+ pane.dataset.appShellActivePage='true';currentRow.dataset.appActionSidebarThreadActive='true';
+ const pinned=currentRow.cloneNode(true);currentRow.after(pinned);
+ if(port.view().chat!==owner||!port.finalSeen(owner,workTurn))throw Error('Work duplicate row or background tab');
+ pinned.dataset.appActionSidebarThreadId='local:'+workTurn;
+ if(port.view().chat)throw Error('Work conflicting selection');
+ pinned.remove();oldPage.remove();
+ reply.hidden=true;
+ if(port.view().turn||port.finalSeen(owner,workTurn))throw Error('hidden Work turn');
+ reply.hidden=false;
+ if(port.retain(owner,work.epoch,'old',line))throw Error('Work stale view');
+ if(!port.policy(owner,true,2)||port.retain(owner,port.view().epoch,'muted',line))throw Error('Work mute ignored');
+ port.policy(owner,false,3);
+ sunroom.fonts({whisperMode:'off'},false,23,null);
+ delete reply.dataset.responseUpdateThread;delete reply.dataset.responseUpdateTurn;delete reply.dataset.finalResponse;
  const noReply=port.view();
  if(noReply.contextChat!==owner||noReply.turn||!port.context(owner,noReply.epoch,[1,5]))throw Error('composer identity');
  const duplicateRow=currentRow.cloneNode(true);currentRow.after(duplicateRow);
@@ -283,7 +322,7 @@ window.cancelAnimationFrame=clearTimeout;
  currentRow.dataset.appActionSidebarThreadId='local:b';
  reply.dataset.responseUpdateThread='b';
  reply.dataset.responseUpdateTurn='b2';
- sunroom.fonts({miniDragon:true},false,22,null);await sleep(80);
+ sunroom.fonts({miniDragon:true},false,24,null);await sleep(80);
  const mini=document.querySelector('[data-sun-mini-girl]');
  mini.style.transition='none';
  const boxRect=composerBox.getBoundingClientRect(),spriteWidth=mini.getBoundingClientRect().width;
@@ -392,7 +431,20 @@ window.cancelAnimationFrame=clearTimeout;
  }
  checkSharedBackground(settings);
  if(!getComputedStyle(toolbar).backgroundImage.includes('linear-gradient'))throw Error('dark toolbar mist missing');
- settings.replaceWith(chat);
+ const listing=document.createElement('main');
+ listing.style.cssText=chat.style.cssText;
+ listing.innerHTML='<div class="bg-surface overflow-y-auto" style="width:58%;height:100%;background:white"><article data-plugin-impression-id="sample" class="bg-surface" style="width:100%;height:100%;background:white">Plugin</article></div>';
+ settings.replaceWith(listing);document.dispatchEvent(new Event('visibilitychange'));
+ const column=listing.firstChild;
+ checkSharedBackground(column);
+ if(getComputedStyle(column.firstChild).backgroundColor!=='rgb(255, 255, 255)')throw Error('plugin card erased');
+ listing.innerHTML='<div class="messaging-root messaging-embedded" style="height:100%;background:white"><div class="thread-pane" style="height:100%;background:white"><div class="composer-disclaimer" style="background:white">Dot</div><div data-composer-surface-variant style="background:white"><textarea></textarea></div><div role="dialog"><div class="thread-pane" style="background:white"></div></div></div></div>';
+ document.dispatchEvent(new Event('visibilitychange'));
+ const dot=listing.firstChild,dotPane=dot.firstChild;
+ for(const node of [dot,dotPane,dotPane.firstChild])checkSharedBackground(node);
+ if(sunroom.state().editorReady||port.view().chat||dot.querySelector('[data-sun-composer]')||
+    dot.querySelector('[role=dialog] [data-sun-clear]'))throw Error('Dot gained project controls or lost a dialog');
+ listing.replaceWith(chat);
  document.dispatchEvent(new Event('visibilitychange'));
  if(stage.hasAttribute('data-sun-page-decor')||!sunroom.state().editorReady)throw Error('chat theme did not resume');
  checkSharedBackground(chat);
@@ -432,6 +484,14 @@ window.cancelAnimationFrame=clearTimeout;
      Math.abs(canvas.right-pane.right)>1||pane.top-canvas.top<45)throw Error('new-chat header or split bounds');
   checkSharedBackground(chat);
  }
+ // Simulate dragging the sidebar without resizing the desktop window.
+ split.style.left='58%';
+ document.dispatchEvent(new Event('visibilitychange'));
+ const narrow=stage.getBoundingClientRect(),artwork=stage.querySelector('[data-sun-scenery]').getBoundingClientRect();
+ if(narrow.width>420||artwork.bottom<narrow.bottom-.5||artwork.top>narrow.top+.5||
+    Math.abs(narrow.left-chat.getBoundingClientRect().left)>1||
+    Math.abs(artwork.width/artwork.height-1122/1402)>.001)throw Error('narrow home crop');
+ split.style.left='0';
  // An ordinary split chat still owns its own background.
  chat.classList.remove('[container-name:home-main-content]');
  document.dispatchEvent(new Event('visibilitychange'));
@@ -460,7 +520,7 @@ window.cancelAnimationFrame=clearTimeout;
             import re
             match = re.search(rb'<output id="result">([^<]{0,180})', output.stdout)
             raise RuntimeError(f'Isolated {locale} renderer failed: {output.returncode}, {match.group(1) if match else None}')
-    print('PASS isolated browser: bilingual settings, context meter, chat switches, five preview actions, reduced motion, scoped native fallbacks and recovery.')
+    print('PASS isolated browser: bilingual settings, context meter, Work whispers and vetoes, Dot, plugin cards, narrow home, five preview actions, reduced motion, scoped native fallbacks and recovery.')
 
 
 def main(edge):

@@ -27,11 +27,15 @@
  layer.append(edges,pic);atmosphere.append(layer,light,fx);stage.append(atmosphere,signal);
  const ctx=pic.getContext('2d'),g=fx.getContext('2d'),status=signal.getContext('2d');
  const motion=matchMedia('(prefers-reduced-motion: reduce)'),contrast=matchMedia('(forced-colors: active)');
- const icons=createIcons(options.icons);
+ // A portal can mask a painted page from assistive technology. Only its paired
+ // markers are layout-neutral. Keep native hidden/inert pages out of selection.
+ const layoutHidden='[hidden],[data-app-shell-active-page=false],[aria-hidden=true]:not([data-aria-hidden=true]),[inert]:not([data-inert-ed=true])';
+ const unavailable='[hidden],[data-app-shell-active-page=false],[aria-hidden=true],[inert]';
+ const icons=createIcons(options.icons,layoutHidden);
  // Artwork coordinates. Keep the ring and its farewell sparkles beside the viewer-right horn.
  const ring={x:804,y:94};
  const editorSelector='[contenteditable="true"],[contenteditable="plaintext-only"],textarea';
- const protectedArea='[role=dialog],dialog,[role=menu],[role=alert],.monaco-editor,.cm-editor,.xterm,[data-terminal],[data-diff-view],[data-diff],[class*="diff-view" i],[class*="code-editor" i],[data-mcp-app-scroll-host]:not(.thread-scroll-container),[data-app-shell-trailing-sidebar]';
+ const protectedArea='[role=dialog],dialog,[role=alertdialog],[aria-modal=true],[role=menu],[role=alert],.monaco-editor,.cm-editor,.xterm,[data-terminal],[data-diff-view],[data-diff],[class*="diff-view" i],[class*="code-editor" i],[data-mcp-app-scroll-host]:not(.thread-scroll-container),[data-app-shell-trailing-sidebar]';
  let main,compose,editor,shellPage=false,busy=false,dark=false,moving=false;
  let actor=null,characterMotion=options.defaults.characterMotion;
  try{actor=createCharacter?.(ctx,art,original)}catch{/* Keep the original illustration and signals if local sampling is unavailable. */}
@@ -61,12 +65,14 @@
  const surface='[class*="ComposerLayoutRoot"],[data-composer-surface-variant],.composer-surface-chrome';
  const sidebarRoots='.app-shell-left-panel,[data-app-shell-left-panel-appearance],[data-sidebar-navigation-root]';
  function visibleSidebarNode(node){
-  return !node.closest('[hidden],[inert],[aria-hidden=true],[data-app-shell-active-page=false],main,[role=main],'+protectedArea)&&node.checkVisibility({visibilityProperty:true})&&inView(node);
+  return !node.closest(layoutHidden+',main,[role=main],'+protectedArea)&&node.checkVisibility({visibilityProperty:true})&&inView(node);
  }
+ // The embedded Dot editor is a messenger, never a project chat composer.
+ const messenger='.messaging-root.messaging-embedded:not([data-floating=true])';
  const shellWorkspace='[data-app-shell-workspace]';
  const shellContent='[data-app-shell-main-surface],[data-settings-panel],[data-codex-history-swipe-page],main,[role=main]';
  const current='.app-shell-left-panel [aria-current=page],[data-app-shell-left-panel-appearance] [aria-current=page]';
- const blocked=protectedArea+', [hidden],[inert],[aria-hidden=true],[data-app-shell-active-page=false],.app-shell-left-panel,[data-app-shell-left-panel-appearance],[data-turn-key],[data-message-author-role],[data-final-response]';
+ const blocked=protectedArea+','+layoutHidden+',.app-shell-left-panel,[data-app-shell-left-panel-appearance],[data-turn-key],[data-message-author-role],[data-final-response]';
  // Codex also marks its own transcript as an MCP scroll host.
  const threadScroll='.thread-scroll-container[data-mcp-app-scroll-host]';
  function shown(n){
@@ -76,9 +82,11 @@
   const r=n.getBoundingClientRect();
   return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight;
  }
+ // The appearance can stay mounted without granting input or whisper access.
+ const editorAvailable=()=>valid&&editor?.isConnected&&!editor.closest(unavailable);
  const responsive=()=>valid&&ready&&focused&&!document.hidden&&interaction&&characterMotion&&!!actor&&!motion.matches&&backgroundLevel!=='off';
  function greet(){
-  if(!valid||!focused||document.hidden||!ready)return false;
+  if(!editorAvailable()||!focused||document.hidden||!ready)return false;
   if(!greeted&&!engaged&&!busy&&responsive())companion.greet(elapsed);
   if(!greeted&&miniOn&&!busy)pet.greet();
   greeted=true;return true;
@@ -106,7 +114,7 @@
    host?.addEventListener(name,activity,{capture:true,passive:true});
   }
  }
- const whispers=createWhisper(()=>({main,pic,valid,focused,busy,dark,forced:contrast.matches,study:options.sample&&options.study,
+ const whispers=createWhisper(()=>({main,pic,valid:editorAvailable(),focused,busy,dark,forced:contrast.matches,study:options.sample&&options.study,
   level:original&&anchoredArt?backgroundLevel:"off",scene:anchoredArt&&art===original?"day":rendered,companion,ring,still:motion.matches||!characterMotion||!interaction,font:fonts.lily,entry:fonts.whisperEntry,anchor:fonts.anchor,
   blink:()=>actor?.cloudBlink(elapsed)}));
  function clearState(keepWhisper=false){
@@ -154,7 +162,9 @@
  }
  function positionMini(){
   miniFrame=0;
-  if(!miniOn||!valid||!compose?.isConnected||document.hidden||contrast.matches||document.querySelector('dialog[open],[aria-modal=true]')||fonts.isEditing()){pet.mount(false);mini.remove();return}
+  if(!miniOn||!valid||!compose?.isConnected||document.hidden||contrast.matches||fonts.isEditing()){pet.mount(false);mini.remove();return}
+  // Keep the current pose and timers while a modal covers the pet.
+  mini.style.visibility=document.querySelector('dialog[open],[aria-modal=true]')?'hidden':'';
   const rect=compose.getBoundingClientRect(),width=rect.width<400?42:52;
   if(rect.width<100||rect.top<42||rect.top>innerHeight||rect.right<=0||rect.left>=innerWidth){pet.mount(false);mini.remove();return}
   if(!mini.isConnected)document.body.append(mini);
@@ -211,8 +221,14 @@
   editor?.addEventListener('compositionend',endComposition,{passive:true});
  }
  let edgeKey='';
+ function framing(w,h){
+  // A wide sidebar can leave a tall, narrow column. Cover its bottom even
+  // after the top offset used to keep the horn below the titlebar.
+  const s=Math.max(Math.min(w/870,h/1030),h/1402,(h-72)/(1402-ring.y-34));
+  return {s,left:(w-1122*s)*.56,top:Math.min(0,72-(ring.y+34)*s)};
+ }
  function expand(){
-  const w=stage.clientWidth,h=stage.clientHeight,s=Math.min(w/870,h/1030),left=(w-1122*s)*.56;
+  const w=stage.clientWidth,h=stage.clientHeight,{s,left,top}=framing(w,h);
   const d=Math.min(2,devicePixelRatio,Math.sqrt(6000000/(w*h||1)));
   const key=[w,h,d,rendered,backgroundLevel==='off'].join('/');
   if(edgeKey===key)return;
@@ -222,7 +238,7 @@
    try{
     edges.style.display='block';edges.width=Math.round(w*d);edges.height=Math.round(h*d);
     // The original daytime bitmap has no canvas context. Only sample its two static edges.
-    paintWings(edges,art===original?pic:art,s,left,Math.min(0,72-(ring.y+34)*s),art===original?'day':rendered);
+    paintWings(edges,art===original?pic:art,s,left,top,art===original?'day':rendered);
     edges.style.opacity=blend;
    }catch{blend=0}
   }
@@ -248,9 +264,7 @@
   const key=w+'/'+h;
   if(!w||!h||layoutKey===key)return;
   layoutKey=key;endFade();
-  const scale=Math.min(w/870,h/1030),left=(w-1122*scale)*.56;
-  // Leave the first message row clear while keeping the illustration and signal aligned.
-  const top=Math.min(0,72-(ring.y+34)*scale);
+  const {s:scale,left,top}=framing(w,h);
   for(const c of [pic,fx,signal])Object.assign(c.style,{width:1122*scale+'px',height:1402*scale+'px',left:left+'px',top:top+'px'});
   if(clock)expand();dirty=true;whispers.refresh();wakeDraw();
  }
@@ -305,13 +319,13 @@
   queueMini();
   // Only the unambiguous visible composer can own a signal. Nested layout wrappers count once.
   const boxes=contrast.matches?[]:[...document.querySelectorAll(surface)].filter(el=>
-   el.clientWidth>100&&shown(el)&&inView(el)&&el.querySelector(editorSelector)&&el.closest('main,[role=main],[data-app-shell-main-content-layout]'));
+   el.clientWidth>100&&shown(el)&&inView(el)&&!el.closest('.messaging-root')&&el.querySelector(editorSelector)&&el.closest('main,[role=main],[data-app-shell-main-content-layout]'));
   const candidates=boxes.filter(el=>!boxes.some(inner=>inner!==el&&el.contains(inner)));
   let box=candidates.length===1?candidates[0]:null;
   let host=box?.closest('main,[role=main]')||box?.closest('[data-app-shell-main-content-layout]');
   if(host&&(!shown(host)||host.clientHeight<280))host=null;
   // Keep the artwork mounted while the native composer is being replaced.
-  const thread=contrast.matches?null:[...document.querySelectorAll(threadScroll)].find(n=>shown(n)&&inView(n));
+  const thread=contrast.matches?null:[...document.querySelectorAll(threadScroll)].find(n=>shown(n)&&inView(n)&&!n.closest('.messaging-root'));
   if(!box&&thread){
    const pane=thread.closest('main,[role=main]')||thread.closest('[data-app-shell-main-content-layout]');
    if(pane&&shown(pane)&&pane.clientHeight>=280)host=pane;
@@ -321,6 +335,11 @@
   if(page){
    workspace=[...document.querySelectorAll('[data-app-shell-frame] '+shellWorkspace)].find(el=>shown(el)&&inView(el));
    if(workspace)host=[...workspace.querySelectorAll(shellContent)].find(el=>shown(el)&&inView(el))||workspace;
+   else{
+    const dots=[...document.querySelectorAll(messenger)].filter(el=>shown(el)&&inView(el)&&
+     el.clientHeight>=280&&el.querySelector('.thread-pane'));
+    if(dots.length===1)host=dots[0];
+   }
   }
   const editors=host&&box?[...box.querySelectorAll(editorSelector)].filter(shown):[];
   const activeEditor=editors.length===1?editors[0]:null;
@@ -396,9 +415,26 @@
   mark(host,'data-sun-background',backgroundLevel);
   if(page){
    mark(stage,'data-sun-page-decor');
-   // Clear page-sized surfaces and keep cards, controls and overlays on their native surfaces.
+   // Plugin listings can occupy only part of a split workspace. Clear the
+   // scrolling column and its ancestors, never the plugin cards or dialogs.
+   const excluded='[data-plugin-impression-id],article,button,[role=listitem],.reply-chain-panel,[data-floating=true]';
+   const clearPath=node=>{
+    for(let p=node;p&&p!==host&&host.contains(p);p=p.parentElement){
+     if(p.closest(excluded)||!shown(p))continue;
+     if(p.clientHeight>=host.clientHeight*.5)mark(p,'data-sun-clear');
+    }
+   };
    for(const pane of host.querySelectorAll('[class~="bg-surface"],[class~="electron:bg-surface"],[data-settings-panel]')){
-    if(pane.clientWidth>=host.clientWidth*.8&&pane.clientHeight>=host.clientHeight*.65&&shown(pane))mark(pane,'data-sun-clear');
+    if(pane.closest(excluded)||!shown(pane))continue;
+    if(pane.clientWidth>=host.clientWidth*.8&&pane.clientHeight>=host.clientHeight*.65)mark(pane,'data-sun-clear');
+    else if(pane.matches('.overflow-y-auto,.overflow-auto')&&pane.querySelector('[data-plugin-impression-id]'))clearPath(pane);
+   }
+   const dot=host.matches(messenger)?host:[...host.querySelectorAll(messenger)].find(n=>shown(n)&&inView(n));
+   if(dot&&dot.clientHeight>=host.clientHeight*.5&&!dot.closest(excluded)){
+    clearPath(dot);
+    for(const pane of dot.querySelectorAll('.thread-pane,.composer-disclaimer')){
+     if(shown(pane)&&!pane.closest(excluded)&&pane.closest('.messaging-root')===dot)mark(pane,'data-sun-clear');
+    }
    }
   }
   if(shared){
@@ -414,7 +450,7 @@
   const clean=node=>{for(let p=node?.parentElement;p&&p!==host&&host.contains(p);p=p.parentElement){
     if(!p.closest(protectedArea)&&p.clientWidth>=host.clientWidth*.65&&p.clientHeight>=host.clientHeight*.5)mark(p,'data-sun-clear')
   }};
-  clean(box); clean(host.querySelector('[data-message-author-role], [data-turn], .markdown'));
+  clean(box); if(!page)clean(host.querySelector('[data-message-author-role], [data-turn], .markdown'));
   if(thread&&host.contains(thread)){
    mark(thread,'data-sun-clear');
    clean(thread);
@@ -519,7 +555,7 @@
  });
  let testComposer=()=>['请从本地聊天内打开设置。','Open settings from a local chat.'];
  let fonts;
- fonts=createFonts({...options,onContext(mode,lang){
+ fonts=createFonts({...options,layoutHidden,onContext(mode,lang){
   contextOn=options.privateOutput&&mode!=='off';
   meter.configure(mode,lang);
  },createPreviewPet:node=>createMiniPet(node,options,motion,true),testComposer:(...args)=>testComposer(...args),onWhisper:whispers.set,onIconStyle:icons.setMode,previewScene,backgroundPercent,onRoomStyle(level,opacity,feedback,enabled,environment,strength,interactive,follow,choice,palette,showMini,miniPosition,manualPercent){
@@ -542,12 +578,12 @@
  document.addEventListener('visibilitychange',resume);
  window.navigation?.addEventListener('currententrychange',navigate);
  observer.observe(document.body,{subtree:true,childList:true,attributes:true,
-  attributeFilter:['aria-current','data-app-shell-active-page','role','contenteditable','aria-labelledby','aria-label','aria-hidden','aria-disabled','aria-busy','hidden','inert','disabled','title','data-tooltip','data-composer-trailing-controls']});
+  attributeFilter:['aria-current','data-app-shell-active-page','role','contenteditable','aria-labelledby','aria-label','aria-hidden','data-aria-hidden','data-inert-ed','aria-disabled','aria-busy','hidden','inert','disabled','title','data-tooltip','data-composer-trailing-controls']});
  let timer=setInterval(()=>{if(!document.hidden){fonts.sync();sync()}},650);sync();fonts.sync();wakeDraw();
  const reset=()=>{clearState();pet.motionChanged();fonts.previewMotionChanged();dirty=true;sync()};motion.addEventListener('change',reset);contrast.addEventListener('change',reset);
  let closePrivateOutput;
- globalThis.sunroom={greet,...(options.sample||options.study?{armWhisper:whispers.arm,showWhisper:whispers.show,cancelWhisper:whispers.clear}:{}),state:(diagnostics=true)=>({canGreet:!greeted&&valid&&focused&&!document.hidden&&ready,
-  ...(diagnostics?{iconKinds:icons.kinds()}:{}),editorReady:valid,composerStyled:!!compose?.hasAttribute('data-sun-composer'),
+ globalThis.sunroom={greet,...(options.sample||options.study?{armWhisper:whispers.arm,showWhisper:whispers.show,cancelWhisper:whispers.clear}:{}),state:(diagnostics=true)=>({canGreet:!greeted&&editorAvailable()&&focused&&!document.hidden&&ready,
+  ...(diagnostics?{iconKinds:icons.kinds()}:{}),editorReady:!!editorAvailable(),composerStyled:!!compose?.hasAttribute('data-sun-composer'),
   ...(options.sample?{mode:view?.mode,alpha:view?.alpha,following:!!watching,interaction,followPointer}:{}),painted:!!clock,active:!!main,busy,composer:!!compose,css:!!style.sheet,characterMotion,characterReady:!!actor,environmentMotion,windStrength,environmentReady:!!wind,...fonts.state()}),
  fonts(...args){fonts.receive(...args);return this.state()},stop(){
   closePrivateOutput?.();meter.clear();whispers.clear();fonts.stop();icons.stop();actor=null;wind=null;
@@ -564,7 +600,11 @@
   // Rendered chat attributes can veto delivery. They cannot authorize a sender.
   let binding=null,closed=false,epoch=0,viewKey='',lastPage=null;
   const activePage='[data-app-shell-active-page=true]',activeRow='[data-app-action-sidebar-thread-active=true]';
-  function visibleMark(node){return !node.closest('[inert],[hidden],[aria-hidden=true]')&&node.getClientRects().length>0}
+  function visibleMark(node){return !node.closest(layoutHidden)&&node.getClientRects().length>0}
+  function available(page,last){
+   return !!page&&!document.hidden&&!page.closest(unavailable)&&
+    !last?.closest(unavailable)&&!editor?.closest(unavailable);
+  }
   function lastVisibleMark(marks){
    for(let i=marks.length-1;i>=0;i--)if(visibleMark(marks[i]))return marks[i];
    return null;
@@ -580,7 +620,7 @@
    if(rows.length!==1||pages.length!==1||!document.hasFocus()||document.hidden||!busy)return false;
    const row=rows[0],page=pages[0],marks=page.querySelectorAll('[data-response-update-turn]');
    const last=lastVisibleMark(marks);
-   if(!last||!allVisibleFrom(marks,b.thread))return false;
+   if(!last||!available(page,last)||!allVisibleFrom(marks,b.thread))return false;
    return row===b.row&&page===b.page&&row.dataset.appActionSidebarThreadHostId==='local'&&
     row.dataset.appActionSidebarThreadId==='local:'+b.thread&&last?.dataset.responseUpdateThread===b.thread&&
     last.dataset.responseUpdateHost==='local'&&last.dataset.responseUpdateTurn===b.turn
@@ -596,14 +636,14 @@
   function contextThread(page,composerPage,rows,thread,turn,standalone){
    if(!contextLayout||document.hidden||!compose?.isConnected||!editor?.isConnected)return '';
    const pane=composerPage||page||(standalone&&main?.contains(compose)?main:null);
-   if(!pane||pane.closest('[hidden],[inert],[aria-hidden=true],[data-app-shell-active-page=false]'))return '';
+   if(!pane||pane.closest(layoutHidden))return '';
    const owner=ownerId(compose.closest('[data-map-composer-conversation]')?.dataset.mapComposerConversation);
    if(pane===page&&turn)return !owner||owner===thread?thread:'';
    // Prefer the composer's own page over unrelated tabs or split panes. Accept
    // duplicate sidebar entries only when they identify the same local thread.
    let selected='';
    for(const el of rows){
-    if(rows.length>1&&el.closest('[hidden],[inert],[aria-hidden=true],[data-app-shell-active-page=false]'))continue;
+    if(rows.length>1&&el.closest(layoutHidden))continue;
     const row=el.dataset,id=row.appActionSidebarThreadId;
     if(row.appActionSidebarThreadHostId!=='local'||!id?.startsWith('local:')||!id.slice(6))return '';
     if(selected&&selected!==id.slice(6))return '';
@@ -619,7 +659,7 @@
    let attached=owner;
    if(!body&&!attached){
     for(const portal of pane.querySelectorAll('[data-above-composer-portal][data-above-composer-conversation-id]')){
-     if(portal.closest('[hidden],[inert],[data-app-shell-active-page=false],[data-message-author-role]'))continue;
+     if(portal.closest('[hidden],[inert]:not([data-inert-ed=true]),[data-app-shell-active-page=false],[data-message-author-role]'))continue;
      const id=ownerId(portal.dataset.aboveComposerConversationId);
      if(!id)continue;
      if(attached&&attached!==id)return '';
@@ -634,19 +674,46 @@
    // A row alone may still belong to the previous chat during navigation.
    return body||routeId||selected||pane.hasAttribute('data-app-shell-shared-local-frame')?id:'';
   }
+  // Work can mount two copies of a pinned row, more than one active
+  // surface, or just the local transcript and composer. A row or portal
+  // alone is never evidence of a response. Conflicting visible IDs veto it.
+  function localRow(rows){
+   let selected='';
+   for(const {dataset:row} of rows){
+    const id=row.appActionSidebarThreadId||'';
+    const value=id.startsWith('local:')?id.slice(6):ownerId(id);
+    if(row.appActionSidebarThreadHostId!=='local'||!value||selected&&value!==selected)return null;
+    selected=value;
+   }
+   return selected;
+  }
   function view(){
-   const pages=document.querySelectorAll(activePage),rows=document.querySelectorAll(activeRow);
-   const page=pages.length===1?pages[0]:null;
+   const pages=[...document.querySelectorAll(activePage)].filter(n=>!n.closest(layoutHidden));
+   const rows=[...document.querySelectorAll(activeRow)].filter(n=>!n.closest(layoutHidden));
+   const composerPage=compose?.closest('[data-app-shell-active-page]');
+   const attached=compose?.closest('[data-map-composer-conversation]');
+   const owner=ownerId(attached?.dataset.mapComposerConversation);
+   const scoped=valid&&main?.contains(compose)&&compose.contains(editor)&&!compose.closest(layoutHidden);
+   const ordinary=pages.length===1&&composerPage===pages[0];
+   // A detached footer can be a sibling of the transcript inside main.
+   const pane=scoped&&(composerPage||main);
+   const sibling=scoped&&!composerPage&&pages.length===1&&main.contains(pages[0]);
+   const page=ordinary||sibling?pages[0]:pane&&(!pages.length||pages.includes(composerPage))?pane:null;
    const marks=page?page.querySelectorAll('[data-response-update-turn]'):[];
    const last=lastVisibleMark(marks),mark=last?.dataset;
-   const row=rows.length===1?rows[0].dataset:null;
-   const fromRow=row?.appActionSidebarThreadHostId==='local'&&row.appActionSidebarThreadId?.startsWith('local:')?
-    row.appActionSidebarThreadId.slice(6):'';
-   const thread=page&&rows.length<=1&&(fromRow||(!rows.length&&mark?.responseUpdateHost==='local'&&mark.responseUpdateThread))||'';
-   const matching=thread&&mark?.responseUpdateHost==='local'&&allVisibleFrom(marks,thread);
+   const selected=localRow(rows);
+   const body=mark?.responseUpdateThread||'';
+   const id=selected||body;
+   const consistent=selected!==null&&(!attached||owner&&owner===id)&&
+    (!last||mark.responseUpdateHost==='local'&&body===id&&allVisibleFrom(marks,id));
+   // In the absence of a unique active page require a confirmed local UUID
+   // shared by this pane's composer (or selected row) and its actual turn.
+   const corroborated=!!(last&&ownerId(body)===body&&body&&(owner===body||selected===body)&&
+    main.contains(last)&&last.closest('[data-app-shell-active-page]')===(sibling?page:composerPage));
+   const thread=page&&consistent&&(ordinary||corroborated)?id:'';
+   const matching=!!(thread&&last);
    const turn=matching?mark.responseUpdateTurn:'';
-   const composerPage=compose?.closest('[data-app-shell-active-page]');
-   const samePage=(!composerPage||composerPage===page)&&(!last||matching);
+   const samePage=!!thread;
    const contextChat=contextThread(page,composerPage,rows,thread,turn,!pages.length);
    const key=JSON.stringify([thread,turn,document.hidden,contextChat!==thread?contextChat:'']);
    if(key!==viewKey||lastPage!==page){viewKey=key;lastPage=page;epoch++;if(sharedLine){sharedLine=null;whispers.clear()}}
@@ -660,7 +727,7 @@
                turn,final&&(!status||status==='complete'||status==='completed'));
    }
    const context=meter.track(contextChat?compose:null,editor,epoch);
-   return {chat:thread,turn,epoch,contextChat,context,contextPending:context&&meter.pending(),dismissed,hasRetained:!!sharedLine,visible:!!page&&!document.hidden,busy,final}
+   return {chat:thread,turn,epoch,contextChat,context,contextPending:context&&meter.pending(),dismissed,hasRetained:!!sharedLine,visible:available(page,last),busy,final}
   }
   let sharedLine=null,dismissed=null,lastDrawn=null;
   refreshChatView=view;
@@ -686,7 +753,7 @@
   }
   function canTest(chat,expected=''){
    const v=view();
-   if(closed||!valid||!v.visible||!v.turn||v.chat!==chat||!document.hasFocus())return ['请回到有消息的本地聊天再测试。','Return to a local chat that already has a message, then test again.'];
+   if(closed||!editorAvailable()||!v.visible||!v.turn||v.chat!==chat||!document.hasFocus())return ['请回到有消息的本地聊天再测试。','Return to a local chat that already has a message, then test again.'];
    if(v.busy||compose.querySelector('[data-sun-stop]'))return ['当前任务还在进行，等它结束后再测试。','Wait for the current task to finish, then test again.'];
    if(compose.closest(attachments)||[...compose.querySelectorAll(attachments)].some(outsidePrediction)||
       [...editor.querySelectorAll('[contenteditable=false],img,[data-node-view-wrapper]')].some(outsidePrediction))
@@ -709,7 +776,7 @@
     if(!current()||editor!==box||document.activeElement!==box||view().epoch!==initial||canTest(chat,prompt))
      return ['输入框或聊天已变化，已停止自动发送。','The composer or chat changed. Automatic sending stopped.'];
     const buttons=[...compose.querySelectorAll('[data-composer-trailing-controls] button')].filter(b=>
-     shown(b)&&inView(b)&&icons.composerAction(b)==='send'&&!b.matches(':disabled,[aria-disabled=true],[aria-busy=true]'));
+     !b.closest(unavailable)&&shown(b)&&inView(b)&&icons.composerAction(b)==='send'&&!b.matches(':disabled,[aria-disabled=true],[aria-busy=true]'));
     if(buttons.length===1){buttons[0].click();return ''}
    }
    return 'manual';
@@ -720,7 +787,7 @@
   guard.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:[
    'data-app-shell-active-page','data-app-action-sidebar-thread-active','data-app-action-sidebar-thread-id',
    'data-app-action-sidebar-thread-host-id','data-response-update-thread','data-response-update-turn','data-response-update-host','data-final-response','data-talvt-turn-state',
-   'data-map-composer-conversation','data-above-composer-conversation-id']});
+   'data-map-composer-conversation','data-above-composer-conversation-id','hidden','inert','aria-hidden']});
   function moved(){epoch++;meter.clear();sharedLine=null;whispers.clear()}
   window.navigation?.addEventListener('currententrychange',moved);
   document.addEventListener('visibilitychange',moved);
@@ -731,8 +798,8 @@
    return !!(v.context&&v.contextChat===chat&&v.epoch===expected&&meter.receive(expected,usage))
   },finalSeen(chat,turn){
    const v=view();if(!chat||v.chat!==chat||v.turn===turn&&v.busy)return false;
-   return [...document.querySelector(activePage).querySelectorAll('[data-final-response][data-response-update-turn]')].some(n=>
-    n.dataset.responseUpdateThread===chat&&n.dataset.responseUpdateTurn===turn&&n.dataset.responseUpdateHost==='local')
+   return !!lastPage&&[...lastPage.querySelectorAll('[data-final-response][data-response-update-turn]')].some(n=>
+    visibleMark(n)&&n.dataset.responseUpdateThread===chat&&n.dataset.responseUpdateTurn===turn&&n.dataset.responseUpdateHost==='local')
   },retain(chat,expected,id,line){
    const v=view();if(closed||v.chat!==chat||v.epoch!==expected||!v.visible||id&&!v.turn)return false;
    if(!id){if(sharedLine){sharedLine=null;whispers.dissolve()}return true}

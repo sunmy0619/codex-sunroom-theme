@@ -4,9 +4,9 @@
 
 <p align="center">给 Codex 添一扇窗。</p>
 
-**macOS 试用分支**　面向 Apple 芯片的 Mac。v0.3.0-alpha.2 加入可选的悄悄话，默认关闭。已发布的 alpha.1 未包含此功能。**尚未经过真实登录后的聊天测试。** 请看 [Mac 安装、连接和卸载说明](docs/macos.txt)。下方的正式版安装步骤适用于 Windows。
+**macOS 试用分支**　[下载 Apple 芯片 Mac 测试版 v0.3.0-alpha.3](https://github.com/sunmy0619/codex-sunroom-theme/releases/tag/v0.3.0-alpha.3) · [安装、连接和卸载说明](docs/macos.txt)。新版调整了本地 Work 聊天识别、Dot 和插件页壁纸及宽侧栏布局。悄悄话默认关闭。**尚未经过真实登录后的聊天测试。** Intel 仅做离线测试。下方正式版安装步骤适用于 Windows。
 
-**macOS preview**　See the [Mac quick start](docs/macos.txt) for Apple silicon. Optional whispers are new in alpha.2 and off by default. Real signed-in chats have not been tested.
+**macOS preview**　See the [Mac quick start](docs/macos.txt) for Apple silicon. Optional whispers are off by default. Testing uses simulated chats, with offline coverage only on Intel. Signed-in sessions remain unverified.
 
 <p align="center"><strong><a href="https://www.bilibili.com/video/BV1TiCBzLEN2/">▶ 在 B 站观看宣传片</a></strong></p>
 
