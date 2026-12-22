@@ -511,11 +511,14 @@ window.cancelAnimationFrame=clearTimeout;
         print('PASS source, artwork handling and payload. Renderer skipped without --edge.')
         return
     for locale in ('en', 'zh', 'en-reduced'):
+        # Hosted Intel Macs can take longer than the page's virtual time
+        # budget just to start Chrome. Keep the same renderer assertions.
+        print(f'Rendering {locale} in an offline profile', flush=True)
         output = subprocess.run([str(edge), '--headless=new', '--disable-gpu', '--no-first-run',
                                  *(['--force-prefers-reduced-motion'] if locale.endswith('reduced') else []),
                                  '--disable-background-networking', '--proxy-server=http://127.0.0.1:1',
                                  '--user-data-dir='+str(root/'edge'), '--timeout=32000', '--virtual-time-budget=30000',
-                                 '--window-size=1270,820', '--dump-dom', page.as_uri()+'#'+locale], capture_output=True, timeout=35)
+                                 '--window-size=1270,820', '--dump-dom', page.as_uri()+'#'+locale], capture_output=True, timeout=120 if sys.platform == 'darwin' else 35)
         if output.returncode != 0 or b'<output id="result">passed</output>' not in output.stdout:
             import re
             match = re.search(rb'<output id="result">([^<]{0,180})', output.stdout)
