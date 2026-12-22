@@ -259,6 +259,8 @@ def run():
    msg=f'Windows 拒绝从{entry}启动 Codex（{detail}）。请先用官方图标打开，检查“管理应用执行别名”中的 chatgpt-desktop.exe 是否启用。无需修改 WindowsApps 权限。'
   elif stage=='assets' and isinstance(e,PermissionError):
    msg=f'无法读取晴空之室的主题文件（{detail}）。请保存工作并从托盘退出 Codex，用新版安装包重新安装主题。'
+  elif stage=='identity-mismatch':
+   msg='未能确认启动的程序属于当前商店安装（identity-mismatch）。请保存工作，从托盘退出 ChatGPT / Codex，用官方图标打开一次，完全退出后再试。若仍失败，请反馈商店版本号和安装盘符，无需更改 WindowsApps 权限。'
   elif stage=='lookup':
    msg=f'未能确认当前用户的微软商店版 Codex（{detail}）。请先用官方图标打开并检查商店安装状态。'
   elif stage=='already-running':

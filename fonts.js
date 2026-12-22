@@ -268,7 +268,7 @@
  connectButton.onclick=e=>{
   if(!e.isTrusted||!dlg.open||test||!privateOutput||sample||study)return;
   let reason='';
-  if(!chatId||chatId!==editChat||!connected)reason=['请从一条已有消息的本地项目聊天打开设置。','Open settings from a local project chat that already has a message.'];
+  if(!chatId||chatId!==editChat||!connected)reason=['请从 Codex 或 ChatGPT Work 中已有回复的本地项目聊天打开设置。云端聊天和 Dot 无法连接。','Open settings from a local Codex or ChatGPT Work project with a reply. Cloud chats and Dot cannot connect.'];
   else if(pending||muteDirty||Object.keys(baseline).some(k=>draft[k]!==baseline[k]))reason=['请先保存本页的更改，再连接并测试。','Save your changes before connecting and testing.'];
   else if(saved.whisperMode==='off'||!saved.whisperClosing||muted)reason=['请开启悄悄话和「回答后说一句」，关闭本次聊天静音后保存。','Turn on whispers and “Whisper after a reply”, unmute this chat, then save.'];
   else reason=testComposer(chatId);
@@ -282,8 +282,8 @@
  const connectionIssues={
   'special-file':['配置指向特殊文件，请在项目里手动核对。','The configuration points to a special file. Check the project configuration manually.'],
   'no-index':['找不到本地聊天索引，请从已有消息的本地项目聊天重试。','The local chat index is missing. Try again from a local project chat that already has a message.'],
-  'unknown-project':['无法确认这条聊天的本地项目。','Sunroom could not identify the local project for this chat.'],
-  'untrusted-project':['请先在 Codex 中信任这条聊天的本地项目。','Trust this chat’s local project in Codex first.'],
+  'unknown-project':['找不到这条聊天的本地项目。请在 Work 或 Codex 里打开已连接的本地项目，再试一次。','Sunroom could not identify the local project for this chat.'],
+  'untrusted-project':['这条聊天没有受信任的本地项目。请在 Work 或 Codex 中打开你信任的项目，再连接。','Trust this chat’s local project in Codex first.'],
   'global-config':['请选择单独的项目目录，避免写入全局配置。','Choose a separate project directory so the global configuration stays untouched.'],
   'redirected-config':['配置目录被重定向，请在项目里手动核对。','The configuration directory is redirected. Check the project configuration manually.'],
   'install-path':['安装路径含有特殊符号，请按使用手册手动接入。','The installation path contains special characters. Follow the manual setup steps in the user guide.'],
@@ -303,7 +303,7 @@
   if(reason){finishTest(reason);return}
   test.phase='display';const attempt=test;
   setConnection(['已发起测试，正在等这轮回答的收尾气泡。','Test started. Waiting for the whisper bubble at the end of this reply.']);
-  waitTest(180000,['尚未看到本次气泡。请核对钩子信任、工具权限，并从晴空之室重开后重试。','The test bubble did not appear. Check that the hook is trusted and the whisper tool is allowed. Reopen Codex using the Sunroom shortcut (晴空之室) and try again.']);
+  waitTest(180000,['尚未看到本次气泡。请确认当前项目能使用 sunroom_whisper 工具，且 Stop 钩子已通过审阅。Work 和 Codex 的项目可能不同。','The test bubble did not appear. Check that the hook is trusted and the whisper tool is allowed. Reopen Codex using the Sunroom shortcut (晴空之室) and try again.']);
   close();
   testComposer(chatId,attempt.line,()=>test===attempt).then(message=>{
    if(test!==attempt||!message)return;

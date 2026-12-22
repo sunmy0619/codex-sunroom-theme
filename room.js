@@ -67,6 +67,8 @@
  function visibleSidebarNode(node){
   return !node.closest(layoutHidden+',main,[role=main],'+protectedArea)&&node.checkVisibility({visibilityProperty:true})&&inView(node);
  }
+ // The embedded Dot editor is a messenger, never a project chat composer.
+ const messenger='.messaging-root.messaging-embedded:not([data-floating=true])';
  const shellWorkspace='[data-app-shell-workspace]';
  const shellContent='[data-app-shell-main-surface],[data-settings-panel],[data-codex-history-swipe-page],main,[role=main]';
  const current='.app-shell-left-panel [aria-current=page],[data-app-shell-left-panel-appearance] [aria-current=page]';
@@ -219,8 +221,14 @@
   editor?.addEventListener('compositionend',endComposition,{passive:true});
  }
  let edgeKey='';
+ function framing(w,h){
+  // A wide sidebar can leave a tall, narrow column. Cover its bottom even
+  // after the top offset used to keep the horn below the titlebar.
+  const s=Math.max(Math.min(w/870,h/1030),h/1402,(h-72)/(1402-ring.y-34));
+  return {s,left:(w-1122*s)*.56,top:Math.min(0,72-(ring.y+34)*s)};
+ }
  function expand(){
-  const w=stage.clientWidth,h=stage.clientHeight,s=Math.min(w/870,h/1030),left=(w-1122*s)*.56;
+  const w=stage.clientWidth,h=stage.clientHeight,{s,left,top}=framing(w,h);
   const d=Math.min(2,devicePixelRatio,Math.sqrt(6000000/(w*h||1)));
   const key=[w,h,d,rendered,backgroundLevel==='off'].join('/');
   if(edgeKey===key)return;
@@ -230,7 +238,7 @@
    try{
     edges.style.display='block';edges.width=Math.round(w*d);edges.height=Math.round(h*d);
     // The original daytime bitmap has no canvas context. Only sample its two static edges.
-    paintWings(edges,art===original?pic:art,s,left,Math.min(0,72-(ring.y+34)*s),art===original?'day':rendered);
+    paintWings(edges,art===original?pic:art,s,left,top,art===original?'day':rendered);
     edges.style.opacity=blend;
    }catch{blend=0}
   }
@@ -256,9 +264,7 @@
   const key=w+'/'+h;
   if(!w||!h||layoutKey===key)return;
   layoutKey=key;endFade();
-  const scale=Math.min(w/870,h/1030),left=(w-1122*scale)*.56;
-  // Leave the first message row clear while keeping the illustration and signal aligned.
-  const top=Math.min(0,72-(ring.y+34)*scale);
+  const {s:scale,left,top}=framing(w,h);
   for(const c of [pic,fx,signal])Object.assign(c.style,{width:1122*scale+'px',height:1402*scale+'px',left:left+'px',top:top+'px'});
   if(clock)expand();dirty=true;whispers.refresh();wakeDraw();
  }
@@ -313,13 +319,13 @@
   queueMini();
   // Only the unambiguous visible composer can own a signal. Nested layout wrappers count once.
   const boxes=contrast.matches?[]:[...document.querySelectorAll(surface)].filter(el=>
-   el.clientWidth>100&&shown(el)&&inView(el)&&el.querySelector(editorSelector)&&el.closest('main,[role=main],[data-app-shell-main-content-layout]'));
+   el.clientWidth>100&&shown(el)&&inView(el)&&!el.closest('.messaging-root')&&el.querySelector(editorSelector)&&el.closest('main,[role=main],[data-app-shell-main-content-layout]'));
   const candidates=boxes.filter(el=>!boxes.some(inner=>inner!==el&&el.contains(inner)));
   let box=candidates.length===1?candidates[0]:null;
   let host=box?.closest('main,[role=main]')||box?.closest('[data-app-shell-main-content-layout]');
   if(host&&(!shown(host)||host.clientHeight<280))host=null;
   // Keep the artwork mounted while the native composer is being replaced.
-  const thread=contrast.matches?null:[...document.querySelectorAll(threadScroll)].find(n=>shown(n)&&inView(n));
+  const thread=contrast.matches?null:[...document.querySelectorAll(threadScroll)].find(n=>shown(n)&&inView(n)&&!n.closest('.messaging-root'));
   if(!box&&thread){
    const pane=thread.closest('main,[role=main]')||thread.closest('[data-app-shell-main-content-layout]');
    if(pane&&shown(pane)&&pane.clientHeight>=280)host=pane;
@@ -329,6 +335,11 @@
   if(page){
    workspace=[...document.querySelectorAll('[data-app-shell-frame] '+shellWorkspace)].find(el=>shown(el)&&inView(el));
    if(workspace)host=[...workspace.querySelectorAll(shellContent)].find(el=>shown(el)&&inView(el))||workspace;
+   else{
+    const dots=[...document.querySelectorAll(messenger)].filter(el=>shown(el)&&inView(el)&&
+     el.clientHeight>=280&&el.querySelector('.thread-pane'));
+    if(dots.length===1)host=dots[0];
+   }
   }
   const editors=host&&box?[...box.querySelectorAll(editorSelector)].filter(shown):[];
   const activeEditor=editors.length===1?editors[0]:null;
@@ -404,9 +415,26 @@
   mark(host,'data-sun-background',backgroundLevel);
   if(page){
    mark(stage,'data-sun-page-decor');
-   // Clear page-sized surfaces and keep cards, controls and overlays on their native surfaces.
+   // Plugin listings can occupy only part of a split workspace. Clear the
+   // scrolling column and its ancestors, never the plugin cards or dialogs.
+   const excluded='[data-plugin-impression-id],article,button,[role=listitem],.reply-chain-panel,[data-floating=true]';
+   const clearPath=node=>{
+    for(let p=node;p&&p!==host&&host.contains(p);p=p.parentElement){
+     if(p.closest(excluded)||!shown(p))continue;
+     if(p.clientHeight>=host.clientHeight*.5)mark(p,'data-sun-clear');
+    }
+   };
    for(const pane of host.querySelectorAll('[class~="bg-surface"],[class~="electron:bg-surface"],[data-settings-panel]')){
-    if(pane.clientWidth>=host.clientWidth*.8&&pane.clientHeight>=host.clientHeight*.65&&shown(pane))mark(pane,'data-sun-clear');
+    if(pane.closest(excluded)||!shown(pane))continue;
+    if(pane.clientWidth>=host.clientWidth*.8&&pane.clientHeight>=host.clientHeight*.65)mark(pane,'data-sun-clear');
+    else if(pane.matches('.overflow-y-auto,.overflow-auto')&&pane.querySelector('[data-plugin-impression-id]'))clearPath(pane);
+   }
+   const dot=host.matches(messenger)?host:[...host.querySelectorAll(messenger)].find(n=>shown(n)&&inView(n));
+   if(dot&&dot.clientHeight>=host.clientHeight*.5&&!dot.closest(excluded)){
+    clearPath(dot);
+    for(const pane of dot.querySelectorAll('.thread-pane,.composer-disclaimer')){
+     if(shown(pane)&&!pane.closest(excluded)&&pane.closest('.messaging-root')===dot)mark(pane,'data-sun-clear');
+    }
    }
   }
   if(shared){
@@ -422,7 +450,7 @@
   const clean=node=>{for(let p=node?.parentElement;p&&p!==host&&host.contains(p);p=p.parentElement){
     if(!p.closest(protectedArea)&&p.clientWidth>=host.clientWidth*.65&&p.clientHeight>=host.clientHeight*.5)mark(p,'data-sun-clear')
   }};
-  clean(box); clean(host.querySelector('[data-message-author-role], [data-turn], .markdown'));
+  clean(box); if(!page)clean(host.querySelector('[data-message-author-role], [data-turn], .markdown'));
   if(thread&&host.contains(thread)){
    mark(thread,'data-sun-clear');
    clean(thread);
@@ -646,19 +674,46 @@
    // A row alone may still belong to the previous chat during navigation.
    return body||routeId||selected||pane.hasAttribute('data-app-shell-shared-local-frame')?id:'';
   }
+  // Work can mount two copies of a pinned row, more than one active
+  // surface, or just the local transcript and composer. A row or portal
+  // alone is never evidence of a response. Conflicting visible IDs veto it.
+  function localRow(rows){
+   let selected='';
+   for(const {dataset:row} of rows){
+    const id=row.appActionSidebarThreadId||'';
+    const value=id.startsWith('local:')?id.slice(6):ownerId(id);
+    if(row.appActionSidebarThreadHostId!=='local'||!value||selected&&value!==selected)return null;
+    selected=value;
+   }
+   return selected;
+  }
   function view(){
-   const pages=document.querySelectorAll(activePage),rows=document.querySelectorAll(activeRow);
-   const page=pages.length===1?pages[0]:null;
+   const pages=[...document.querySelectorAll(activePage)].filter(n=>!n.closest(layoutHidden));
+   const rows=[...document.querySelectorAll(activeRow)].filter(n=>!n.closest(layoutHidden));
+   const composerPage=compose?.closest('[data-app-shell-active-page]');
+   const attached=compose?.closest('[data-map-composer-conversation]');
+   const owner=ownerId(attached?.dataset.mapComposerConversation);
+   const scoped=valid&&main?.contains(compose)&&compose.contains(editor)&&!compose.closest(layoutHidden);
+   const ordinary=pages.length===1&&composerPage===pages[0];
+   // A detached footer can be a sibling of the transcript inside main.
+   const pane=scoped&&(composerPage||main);
+   const sibling=scoped&&!composerPage&&pages.length===1&&main.contains(pages[0]);
+   const page=ordinary||sibling?pages[0]:pane&&(!pages.length||pages.includes(composerPage))?pane:null;
    const marks=page?page.querySelectorAll('[data-response-update-turn]'):[];
    const last=lastVisibleMark(marks),mark=last?.dataset;
-   const row=rows.length===1?rows[0].dataset:null;
-   const fromRow=row?.appActionSidebarThreadHostId==='local'&&row.appActionSidebarThreadId?.startsWith('local:')?
-    row.appActionSidebarThreadId.slice(6):'';
-   const thread=page&&rows.length<=1&&(fromRow||(!rows.length&&mark?.responseUpdateHost==='local'&&mark.responseUpdateThread))||'';
-   const matching=thread&&mark?.responseUpdateHost==='local'&&allVisibleFrom(marks,thread);
+   const selected=localRow(rows);
+   const body=mark?.responseUpdateThread||'';
+   const id=selected||body;
+   const consistent=selected!==null&&(!attached||owner&&owner===id)&&
+    (!last||mark.responseUpdateHost==='local'&&body===id&&allVisibleFrom(marks,id));
+   // In the absence of a unique active page require a confirmed local UUID
+   // shared by this pane's composer (or selected row) and its actual turn.
+   const corroborated=!!(last&&ownerId(body)===body&&body&&(owner===body||selected===body)&&
+    main.contains(last)&&last.closest('[data-app-shell-active-page]')===(sibling?page:composerPage));
+   const thread=page&&consistent&&(ordinary||corroborated)?id:'';
+   const matching=!!(thread&&last);
    const turn=matching?mark.responseUpdateTurn:'';
-   const composerPage=compose?.closest('[data-app-shell-active-page]');
-   const samePage=(!composerPage||composerPage===page)&&(!last||matching);
+   const samePage=!!thread;
    const contextChat=contextThread(page,composerPage,rows,thread,turn,!pages.length);
    const key=JSON.stringify([thread,turn,document.hidden,contextChat!==thread?contextChat:'']);
    if(key!==viewKey||lastPage!==page){viewKey=key;lastPage=page;epoch++;if(sharedLine){sharedLine=null;whispers.clear()}}
@@ -732,7 +787,7 @@
   guard.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:[
    'data-app-shell-active-page','data-app-action-sidebar-thread-active','data-app-action-sidebar-thread-id',
    'data-app-action-sidebar-thread-host-id','data-response-update-thread','data-response-update-turn','data-response-update-host','data-final-response','data-talvt-turn-state',
-   'data-map-composer-conversation','data-above-composer-conversation-id']});
+   'data-map-composer-conversation','data-above-composer-conversation-id','hidden','inert','aria-hidden']});
   function moved(){epoch++;meter.clear();sharedLine=null;whispers.clear()}
   window.navigation?.addEventListener('currententrychange',moved);
   document.addEventListener('visibilitychange',moved);
@@ -743,8 +798,8 @@
    return !!(v.context&&v.contextChat===chat&&v.epoch===expected&&meter.receive(expected,usage))
   },finalSeen(chat,turn){
    const v=view();if(!chat||v.chat!==chat||v.turn===turn&&v.busy)return false;
-   return [...document.querySelector(activePage).querySelectorAll('[data-final-response][data-response-update-turn]')].some(n=>
-    n.dataset.responseUpdateThread===chat&&n.dataset.responseUpdateTurn===turn&&n.dataset.responseUpdateHost==='local')
+   return !!lastPage&&[...lastPage.querySelectorAll('[data-final-response][data-response-update-turn]')].some(n=>
+    visibleMark(n)&&n.dataset.responseUpdateThread===chat&&n.dataset.responseUpdateTurn===turn&&n.dataset.responseUpdateHost==='local')
   },retain(chat,expected,id,line){
    const v=view();if(closed||v.chat!==chat||v.epoch!==expected||!v.visible||id&&!v.turn)return false;
    if(!id){if(sharedLine){sharedLine=null;whispers.dissolve()}return true}

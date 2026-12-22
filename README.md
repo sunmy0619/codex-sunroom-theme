@@ -2,7 +2,11 @@
 
 <h1 align="center">晴空之室 · Sunroom</h1>
 
-<p align="center">给 Windows 版 Codex 添一扇窗。</p>
+<p align="center">给 Codex 添一扇窗。</p>
+
+<p align="center"><strong><a href="https://github.com/sunmy0619/codex-sunroom-theme/releases/latest">Windows 正式版</a>　·　<a href="https://github.com/sunmy0619/codex-sunroom-theme/releases/tag/v0.3.0-alpha.3">Mac 测试版</a></strong></p>
+
+**Mac 用户请看这里**　[Apple 芯片 Mac 试用指南](https://github.com/sunmy0619/codex-sunroom-theme/blob/v0.3.0-alpha.3/docs/macos.txt)。Mac 版仍在测试，真实登录后的聊天和悄悄话尚待验证。Intel 仅做离线测试。下文的安装命令适用于 Windows。
 
 <p align="center"><strong><a href="https://www.bilibili.com/video/BV1TiCBzLEN2/">▶ 在 B 站观看宣传片</a></strong></p>
 
@@ -32,7 +36,9 @@ GPT Dot 也给自己设计了一套小白龙头像和动作。[看她挥手、�
 - **龙角边的思考圆环**　Codex 正在生成回复时，龙角旁会亮起一个小圆环。
 - **四个时段的窗景**　晨曦、白昼、暮色和星夜可随本机时间切换，也能固定在喜欢的时段。背景不透明度可在 0–100% 之间调节，还可以只留底色。
 - **把字调舒服**　「字体」页内置云朵圆体、铃兰手札和龙角布丁，也可选本机字体。云朵圆体配合开放补字覆盖 GB 2312 全部 6763 个汉字。图标可以切回原生样式。[字体来源与许可](sunroom-fonts-notice.txt)
-- **偶尔留一句悄悄话**　在本地项目聊天的「晴空之室设置 → 悄悄话」开启并保存后，点「连接并测试」。首次接入按提示审阅收尾钩子并重开，接着就能在当前聊天试一条真实收尾气泡。[首次连接与排查](docs/guide.md#在一个项目里试收尾悄悄话)
+- **偶尔留一句悄悄话**　在 Codex 或 ChatGPT Work 中打开已有回复的本地项目聊天，在「晴空之室设置 → 悄悄话」开启并保存后，点「连接并测试」。首次接入按提示审阅收尾钩子并重开，接着就能在当前聊天试一条真实收尾气泡。[首次连接与排查](docs/guide.md#在一个项目里试收尾悄悄话)
+
+悄悄话按项目接入。换到 Work 后没有气泡，可以先用之前接通过的同一本地项目试一次。[Work 适用范围与排查](docs/guide.md#chatgpt-work-和-codex-的悄悄话)
 
 ## 安装与恢复
 
@@ -55,9 +61,11 @@ python -B manage.py install
 python -B manage.py uninstall
 ```
 
-已在 Windows 11 与微软商店版 Codex 26.1201.5006.0 上验证。晴空之室是独立第三方项目。
+本次在 Windows 11、微软商店版 26.1209.2770.0 上验证了空白窗口启动。Work、Dot 等页面采用离线模拟聊天测试。晴空之室是独立第三方项目。
 
 ## English
+
+[Apple silicon Mac preview](https://github.com/sunmy0619/codex-sunroom-theme/releases/tag/v0.3.0-alpha.3) · [Mac guide](https://github.com/sunmy0619/codex-sunroom-theme/blob/v0.3.0-alpha.3/docs/macos.txt). Signed-in chats remain unverified. Intel testing is offline only.
 
 Sunroom is a cozy theme for the Microsoft Store version of Codex on Windows. It adds a window that changes with the time of day, a little dragon companion, custom icons and fonts, and an optional whisper feature. Switch settings to English at the top of the panel. In Room, adjust background opacity and choose Compact, Detailed or Off for the local chat context meter. Preview five animations in Little Dragon. Download and extract the latest ZIP, quit Codex from the system tray, and run `python -B manage.py install` from the extracted folder. Launch it from the blue-purple cloud shortcut named 「晴空之室」. To remove Sunroom, quit it from the tray and run `python -B manage.py uninstall`. [Releases](https://github.com/sunmy0619/codex-sunroom-theme/releases)
 
