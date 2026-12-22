@@ -126,15 +126,22 @@ def process_identity(proc, exe):
         size = w.DWORD(len(buf))
         if not K.QueryFullProcessImageNameW(handle, 0, buf, c.byref(size)):
             return 'unknown'
-        if Path(buf.value) != Path(exe):
-            return 'mismatch'
+        image, expected = Path(buf.value), Path(exe)
+        if image != expected:
+            # A Store app on another drive can report the physical path
+            # instead of the registered WindowsApps path.
+            try:
+                if not image.samefile(expected):
+                    return 'mismatch'
+            except OSError:
+                return 'mismatch'
         size.value = len(buf)
         result = K.GetPackageFullName(w.HANDLE(handle), c.byref(size), buf)
         if result == 15700:  # APPMODEL_ERROR_NO_PACKAGE
             return 'unpackaged'
         if result:
             return 'image-only'
-        return 'store' if buf.value.casefold() == Path(exe).parent.parent.name.casefold() else 'mismatch'
+        return 'store' if buf.value.casefold() == expected.parent.parent.name.casefold() else 'mismatch'
     finally:
         K.CloseHandle(handle)
 
