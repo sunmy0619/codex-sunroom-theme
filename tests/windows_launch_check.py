@@ -49,6 +49,36 @@ class WindowsLaunch(unittest.TestCase):
             self.assertFalse(winclient._matches_link(bad, EXE))
         self.assertEqual(winclient.package_version(EXE), '26.1209.2770.0')
 
+    def test_process_image_on_another_store_volume_must_be_the_same_file(self):
+        package = Path(EXE).parent.parent.name
+        image = Path('F:/WindowsApps')/package/'app'/'ChatGPT.exe'
+
+        def query_image(handle, flags, buf, size):
+            buf.value = str(image)
+            return True
+
+        def query_package(handle, size, buf):
+            buf.value = package
+            return 0
+
+        with patch.object(winclient, 'K') as kernel, patch.object(Path, 'samefile', autospec=True) as samefile:
+            kernel.OpenProcess.return_value = 123
+            kernel.QueryFullProcessImageNameW.side_effect = query_image
+            kernel.GetPackageFullName.side_effect = query_package
+            proc = Mock(pid=42)
+            samefile.return_value = True
+            self.assertEqual(winclient.process_identity(proc, EXE), 'store')
+            samefile.assert_called_once_with(image, Path(EXE))
+            package = package.replace('2770', '2771')
+            self.assertEqual(winclient.process_identity(proc, EXE), 'mismatch')
+            package = Path(EXE).parent.parent.name
+            samefile.return_value = False
+            self.assertEqual(winclient.process_identity(proc, EXE), 'mismatch')
+            samefile.side_effect = PermissionError
+            self.assertEqual(winclient.process_identity(proc, EXE), 'mismatch')
+            image = Path(EXE)
+            self.assertEqual(winclient.process_identity(proc, EXE), 'store')
+
     def test_native_failure_requires_second_verified_query(self):
         with patch.object(launch, 'store_client', side_effect=OSError), \
              patch.object(launch, 'appx_client', return_value={'exe':EXE}) as legacy:
