@@ -1,5 +1,5 @@
 {
-  "version": "0.2.4",
+  "version": "0.2.5",
   "files": {
     "sunroom.ico": "bd8c420a37d2776c8c520c661f286d960e4835026957030f4db111666c2e3f8d",
     "start.py": "e1a4f143c7de0e9a042daf6731ec50dfef4d5cbfd0cb7c2551b46f52e44e0199",
@@ -10,9 +10,9 @@
     "chatrelay.py": "9f5adf984266863ac0099028df0feae2387102c16b88f6c4587bc421306338c3",
     "chatmute.py": "0885324de41396e5c24f065b469aa26ba6c952ca3392b1f229dd9a5b8e20e651",
     "whisper.py": "a0502fe65c8c2eb712d02bf457a51745ed0f35d9b8994c3dc67ebeee0d1436cc",
-    "room.js": "66f97ed003adf465bf0ec0e16dab8a8f5059eafb0231b8881c820d7d01eeb424",
-    "room.css": "de68f57132b46712f7f3c65758d8fdebf0c3152978f71c338cd5422be4eae417",
-    "fonts.js": "72441dd278f8340ff8774cecd7e00b6c23863b96cd4507836035024aa5bc232b",
+    "room.js": "7121a61fb986f920beb16a0fec498123b46ac7f44a9a68c3b0739e402686386b",
+    "room.css": "3af0f51b4cfb6e29722d2605eedc19f99468fa6f2c9528fadef3d4d758e4ff43",
+    "fonts.js": "01168ae15ea445a28437b781d29d31b03912be0bba8c1772d05a6df444cb63ba",
     "fonts.css": "5d9c1256f4369df2597394ba6d04c1eba26dfd85bf0a9a3e6bd1a1c54dad8ebc",
     "icons.js": "673faa1b86f1def8375b06d11da09880c66c4cfdd59bfd0f1d864703b32b9780",
     "icons.svg": "222f20d71716cd0e8923fca02d649544708c9a67d4dc2e1206239f4828a76fd5",

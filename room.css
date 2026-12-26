@@ -31,8 +31,10 @@
 }
 [data-sun-wallpaper]{z-index:0!important}
 [data-app-shell-main-surface] > [data-sun-wallpaper]{z-index:-1!important}
+/* The stage is clipped to the chat. Keep an opaque matching underlay in the
+   divider gutters and rounded corners without stretching artwork over a side pane. */
 [data-app-shell-surface-backing]:has(> [data-sun-wallpaper]){
- background:transparent!important
+ background:linear-gradient(132deg,#f1f7ff 0%,#fcfaff 50%,#f1effc 100%)!important
 }
 [data-app-shell-surface-backing]:has(> [data-sun-wallpaper])::after{
  box-shadow:none!important
@@ -217,7 +219,7 @@ html[data-sun-active] [data-settings-panel] .sticky.bg-surface[class~="after:fro
  background:linear-gradient(110deg,var(--sun-selected))!important
 }
 /* The shared stage owns the dark base. Standalone panes paint their own. */
-html[data-sun-dark] :is([data-sun-wallpaper],[data-sun-room]:not([data-sun-wallpaper-path])){
+html[data-sun-dark] :is([data-sun-wallpaper],[data-sun-room]:not([data-sun-wallpaper-path]),[data-app-shell-surface-backing]:has(> [data-sun-wallpaper])){
  background:linear-gradient(140deg,#171b2e,#24243c)!important
 }
 html[data-sun-dark] [data-sun-wallpaper-toolbar]{
