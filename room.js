@@ -443,7 +443,11 @@
    mark(toolbar,'data-sun-wallpaper-toolbar');
    for(let pane=host;pane&&pane!==(homeSurface||workspace);pane=pane.parentElement)mark(pane,'data-sun-wallpaper-path');
   }
-  if(host.hasAttribute('data-sun-pos')||getComputedStyle(host).position==='static')mark(host,'data-sun-pos');
+  // Only make a containing block for a stage mounted directly in a static host.
+  // During a split/drag the shell can reuse that node as an absolute pane.
+  // An old !important relative override would then defeat the native insets.
+  if(!shared&&(!host.style.position||host.style.position==='static')&&
+     (host.hasAttribute('data-sun-pos')||getComputedStyle(host).position==='static'))mark(host,'data-sun-pos');
   mark(box,'data-sun-composer');
   mark(box?.closest('[data-thread-scroll-footer]'),'data-sun-composer-footer');
   if(box&&(inputFeedback||contextLayout)&&(box.hasAttribute('data-sun-composer-pos')||getComputedStyle(box).position==='static'))mark(box,'data-sun-composer-pos');

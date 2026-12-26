@@ -684,6 +684,26 @@
   const rect=node.getBoundingClientRect();
   return rect.width>0&&rect.height>0&&rect.right>0&&rect.left<innerWidth&&node.checkVisibility({visibilityProperty:true});
  }
+ // The native bottom action can be clipped by a new fixed-height settings row.
+ // Measure the actual clipping ancestors, not just scrollHeight on the outer nav.
+ // Remember the constrained size so moving the row out does not create a loop.
+ let yieldNav=null;
+ function clippedAction(nav){
+  const selector='[data-sidebar-destination="skydive" i],[aria-label="Skydive" i],[title="Skydive" i],button,[role=button]';
+  const threads='[data-app-action-sidebar-thread-id],[data-thread-id],[data-conversation-id],[data-sidebar-chatgpt-conversation-key],.conversation';
+  for(const button of nav.querySelectorAll(selector)){
+   if(button.closest(threads)||button.closest(layoutHidden))continue;
+   if(!button.matches('[data-sidebar-destination="skydive" i],[aria-label="Skydive" i],[title="Skydive" i]')&&
+      !/^skydive$/i.test(button.textContent.trim()))continue;
+   if(!button.checkVisibility({visibilityProperty:true}))continue;
+   const rect=button.getBoundingClientRect();
+   for(let box=button.parentElement;box&&nav.contains(box);box=box.parentElement){
+    if(!['hidden','clip'].includes(getComputedStyle(box).overflowY))continue;
+    const bounds=box.getBoundingClientRect();
+    if(rect.bottom>bounds.bottom+.5||rect.top<bounds.top-.5)return button;
+   }
+  }
+ }
  function sync(){
   applyLanguage(dlg.open?draft.language:saved.language);
   if(saved.language==='auto')onContext(saved.contextDisplay,resolveLanguage('auto'));
@@ -701,6 +721,10 @@
     if(target)break;
    }
    place='sidebar';
+   if(target&&yieldNav?.node===target&&yieldNav.button.isConnected&&target.contains(yieldNav.button)&&
+      target.clientHeight<=yieldNav.height&&target.clientWidth<=yieldNav.width&&
+      !yieldNav.button.closest(layoutHidden))target=null;
+   else yieldNav=null;
    if(!target){
     target=[...chat.querySelectorAll('[data-sun-composer] [data-composer-leading-controls]')].find(visibleSlot);
     place='compact';
@@ -717,6 +741,15 @@
    entry.setAttribute('aria-label',t('打开晴空之室设置','Open Sunroom settings'));
    if(appearance)target.after(host);
    else target.append(host);
+  }
+  if(place==='sidebar'&&target&&host.parentNode===target){
+   const button=clippedAction(target);
+   if(button){
+    yieldNav={node:target,button,height:target.clientHeight,width:target.clientWidth};
+    const lead=[...chat.querySelectorAll('[data-sun-composer] [data-composer-leading-controls]')].find(visibleSlot);
+    host.remove();anchor=lead;
+    if(lead){host.dataset.place='compact';lead.append(host)}
+   }
   }
  }
  function whisperAnchor(){return entry.isConnected&&entry.getClientRects().length?entry:null}

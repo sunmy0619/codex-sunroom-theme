@@ -431,6 +431,31 @@ window.cancelAnimationFrame=clearTimeout;
  sidebar.hidden=true;await sleep(2600);
  if(notice()||!port.view().visible)throw Error('collapsed sidebar interfered with active chat');
  sidebar.hidden=false;await sleep(800);
+ // A tight, non-scrolling navigation footer must not lose its native action.
+ const prevStyle=sidebar.style.cssText;
+ const lead=document.createElement('div');
+ lead.setAttribute('data-composer-leading-controls','');lead.style.cssText='width:80px;height:32px';
+ composerBox.append(lead);
+ const nav=document.createElement('div'),fixed=document.createElement('div'),sky=document.createElement('button');
+ nav.setAttribute('data-sidebar-navigation-root','');
+ nav.style.cssText='height:248px;display:flex;flex-direction:column;overflow:hidden;width:190px';
+ fixed.style.cssText='flex:1 1 auto;min-height:172px';
+ const bottom=document.createElement('div');
+ bottom.style.cssText='overflow:hidden;min-height:0;flex:0 1 56px';
+ sky.textContent='Skydive';sky.setAttribute('aria-label','Skydive');sky.style.cssText='display:block;height:44px';
+ bottom.append(sky);nav.append(fixed,bottom);sidebar.prepend(nav);
+ await sleep(800);
+ const checkNative=()=>sky.getBoundingClientRect().bottom<=bottom.getBoundingClientRect().bottom+.5;
+ if(!checkNative())throw Error('native Skydive button clipped by settings row');
+ if(!lead.querySelector('[data-sun-fonts]'))throw Error('no compact entry for tight native navigation');
+ await sleep(720);
+ if(!checkNative()||!lead.querySelector('[data-sun-fonts]'))throw Error('unstable compact placement');
+ nav.style.height='370px';await sleep(720);
+ if(!checkNative()||!nav.querySelector('[data-sun-fonts]'))throw Error('roomy sidebar did not recover');
+ nav.style.height='248px';lead.remove();await sleep(720);
+ if(!checkNative()||nav.querySelector('[data-sun-fonts]'))throw Error('blocked native action without compact entry');
+ nav.remove();sidebar.style.cssText=prevStyle;await sleep(720);
+ if(!sidebar.querySelector('[data-sun-fonts]'))throw Error('settings did not return to sidebar');
  const frame=document.createElement('div');
  frame.dataset.appShellFrame='';
  frame.dataset.appShellApplicationMenuBar='true';
@@ -448,6 +473,28 @@ window.cancelAnimationFrame=clearTimeout;
  if(!stage||stage.getBoundingClientRect().top!==rail.getBoundingClientRect().top)throw Error('workspace top misaligned with rail');
  if(getComputedStyle(backing).backgroundColor!=='rgba(0, 0, 0, 0)'||getComputedStyle(backing,'::after').boxShadow!=='none')
   throw Error('workspace border or exposed backing');
+ // A divider can expose the backing on either side of a rounded chat.
+ // Compare the real computed paint rather than just the canvas dimensions.
+ if(getComputedStyle(chat).position!=='absolute'||chat.hasAttribute('data-sun-pos'))
+  throw Error('stale theme position shadows absolute chat');
+ const initial=chat.style.cssText;
+ workspace.style.backgroundColor='black';
+ for(const scheme of ['light','dark']){
+  document.documentElement.dataset.theme=scheme;
+  for(const left of [13.5,115.75,0]){
+   chat.style.left=left+'px';chat.style.right=left?'9.5px':'0';chat.style.bottom=left?'4px':'0';
+   document.dispatchEvent(new Event('visibilitychange'));
+   const pane=chat.getBoundingClientRect(),bg=stage.getBoundingClientRect();
+   if(Math.abs(pane.left-bg.left)>1||Math.abs(pane.right-bg.right)>1||Math.abs(pane.bottom-bg.bottom)>1)
+    throw Error('wallpaper detached during divider drag');
+   const paint=getComputedStyle(backing);
+   if(paint.backgroundImage==='none'&&paint.backgroundColor==='rgba(0, 0, 0, 0)')
+    throw Error('exposed black gutter after dragging');
+   if(paint.backgroundImage!==getComputedStyle(stage).backgroundImage)throw Error('mismatched gutter color');
+  }
+ }
+ chat.style.cssText=initial;workspace.style.removeProperty('background-color');
+ document.documentElement.removeAttribute('data-theme');document.dispatchEvent(new Event('visibilitychange'));
  const settings=document.createElement('div');
  settings.dataset.settingsPanel='';
  settings.style.cssText=chat.style.cssText+';background:white';
@@ -538,6 +585,8 @@ window.cancelAnimationFrame=clearTimeout;
  document.dispatchEvent(new Event('visibilitychange'));
  if(stage.parentElement!==chat||chat.hasAttribute('data-sun-wallpaper-path'))throw Error('split wallpaper leaked');
  sessionStorage.clear();sunroom.stop();
+ if(getComputedStyle(backing).backgroundColor!=='rgb(255, 255, 255)'||getComputedStyle(backing).backgroundImage!=='none')
+  throw Error('native backing was not restored');
  if(getComputedStyle(shellFade).backgroundImage==='none'||getComputedStyle(innerFade).backgroundImage==='none')
   throw Error('native title fade was not restored');
  if(document.querySelector('[data-sun-decor],[data-sun-active],[data-sun-mini-girl],[data-sun-context],[data-sun-context-tip]'))throw Error('theme residue');
@@ -555,13 +604,13 @@ window.cancelAnimationFrame=clearTimeout;
         output = subprocess.run([str(edge), '--headless=new', '--disable-gpu', '--no-first-run',
                                  *(['--force-prefers-reduced-motion'] if locale.endswith('reduced') else []),
                                  '--disable-background-networking', '--proxy-server=http://127.0.0.1:1',
-                                 '--user-data-dir='+str(root/'edge'), '--timeout=32000', '--virtual-time-budget=30000',
-                                 '--window-size=1270,820', '--dump-dom', page.as_uri()+'#'+locale], capture_output=True, timeout=35)
+                                 '--user-data-dir='+str(root/'edge'), '--timeout=39000', '--virtual-time-budget=36000',
+                                 '--window-size=1270,820', '--dump-dom', page.as_uri()+'#'+locale], capture_output=True, timeout=44)
         if output.returncode != 0 or b'<output id="result">passed</output>' not in output.stdout:
             import re
             match = re.search(rb'<output id="result">([^<]{0,180})', output.stdout)
             raise RuntimeError(f'Isolated {locale} renderer failed: {output.returncode}, {match.group(1) if match else None}')
-    print('PASS isolated Edge: bilingual settings, context meter, Work whispers and vetoes, Dot, plugin cards, narrow home, five preview actions, reduced motion, menu and preview overlays, scoped native fallbacks and recovery.')
+    print('PASS isolated Edge: bilingual settings, context meter, Work whispers and vetoes, Dot, plugin cards, narrow home, resize gutters, Skydive footer clearance, five preview actions, reduced motion, menu and preview overlays, scoped native fallbacks and recovery.')
 
 
 def main(edge):
