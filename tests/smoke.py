@@ -33,6 +33,11 @@ def rendering(root, edge):
     background = base64.b64encode((root / 'window.png').read_bytes()).decode('ascii')
     assert engine.art_payload() == (background, True)
     assert 'data:image/webp;base64,' in engine.payload(sample=True)
+    if edge:
+        # The main fixture below exercises the fallback with the artwork removed.
+        motion = root / 'dot_motion.html'
+        template = (SOURCE / 'tests/dot_motion.html').read_text('utf8')
+        motion.write_text(template.replace('PAYLOAD', engine.payload(private_output=True)), 'utf8')
     override = root / 'local-art.png'
     override.write_bytes(b'not an image')
     assert engine.art_payload() == (background, True)
@@ -666,17 +671,18 @@ window.cancelAnimationFrame=clearTimeout;
     if not edge:
         print('PASS source, artwork handling and payload. Renderer skipped without --edge.')
         return
-    for locale in ('en', 'zh', 'en-reduced'):
+    for locale in ('en', 'zh', 'en-reduced', 'dot', 'dot-reduced'):
+        fixture = motion if locale.startswith('dot') else page
         output = subprocess.run([str(edge), '--headless=new', '--disable-gpu', '--no-first-run',
                                  *(['--force-prefers-reduced-motion'] if locale.endswith('reduced') else []),
                                  '--disable-background-networking', '--proxy-server=http://127.0.0.1:1',
                                  '--user-data-dir='+str(root/'edge'), '--timeout=39000', '--virtual-time-budget=36000',
-                                 '--window-size=1270,820', '--dump-dom', page.as_uri()+'#'+locale], capture_output=True, timeout=44)
+                                 '--window-size=1270,820', '--dump-dom', fixture.as_uri()+'#'+locale], capture_output=True, timeout=44)
         if output.returncode != 0 or b'<output id="result">passed</output>' not in output.stdout:
             import re
             match = re.search(rb'<output id="result">([^<]{0,180})', output.stdout)
             raise RuntimeError(f'Isolated {locale} renderer failed: {output.returncode}, {match.group(1) if match else None}')
-    print('PASS isolated Edge: bilingual settings, context meter, Work whispers and vetoes, Dot, plugin cards, narrow home, resize gutters, Skydive footer clearance, five preview actions, reduced motion, menu and preview overlays, scoped native fallbacks and recovery.')
+    print('PASS isolated Edge: bilingual settings, context meter, Work whispers and vetoes, Dot layout and motion, plugin cards, narrow home, resize gutters, Skydive footer clearance, five preview actions, reduced motion, menu and preview overlays, scoped native fallbacks and recovery.')
 
 
 def main(edge):

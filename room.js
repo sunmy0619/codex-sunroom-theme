@@ -37,7 +37,7 @@
  const editorSelector='[contenteditable="true"],[contenteditable="plaintext-only"],textarea';
  const protectedWidgets='[role=dialog],dialog,[role=alertdialog],[aria-modal=true],[role=menu],[role=alert],.monaco-editor,.cm-editor,.xterm,[data-terminal],[data-diff-view],[data-diff],[class*="diff-view" i],[class*="code-editor" i],[data-app-shell-trailing-sidebar]';
  const protectedArea=protectedWidgets+',[data-mcp-app-scroll-host]:not(.thread-scroll-container)';
- let main,compose,editor,shellPage=false,busy=false,dark=false,moving=false;
+ let main,compose,editor,pageKind='static',busy=false,dark=false,moving=false;
  let actor=null,characterMotion=options.defaults.characterMotion;
  try{actor=createCharacter?.(ctx,art,original)}catch{/* Keep the original illustration and signals if local sampling is unavailable. */}
  let wind=null,environmentMotion=options.defaults.environmentMotion,windStrength=options.defaults.windStrength;
@@ -80,6 +80,7 @@
  // Dot itself uses a scroll-host marker. Keep every other app scroll host opaque.
  const dotWidgets=protectedWidgets+',[data-mcp-app-scroll-host]:not([data-role=messages-scroll])';
  const dotBlocked=[dotWidgets,hiddenRegions,dotExcluded].join(',');
+ const dotPointerBlocked=[dotWidgets,dotPanels,unavailable,surface,editorSelector,'.composer-wrap,[data-plugin-impression-id],button'].join(',');
  function embeddedDot(){
   // A full chat can nest another messaging root and pane inside the main one.
   const panes=[...document.querySelectorAll(dotPane)].filter(p=>p.clientHeight>=280&&
@@ -111,17 +112,20 @@
  }
  // The appearance can stay mounted without granting input or whisper access.
  const editorAvailable=()=>valid&&editor?.isConnected&&!editor.closest(unavailable);
- const responsive=()=>valid&&ready&&focused&&!document.hidden&&interaction&&characterMotion&&!!actor&&!motion.matches&&backgroundLevel!=='off';
+ // Dot can animate and follow the mouse without acquiring a Work editor or relay.
+ const interactiveScene=()=>valid||pageKind==='dot';
+ const responsive=()=>interactiveScene()&&ready&&focused&&!document.hidden&&interaction&&characterMotion&&!!actor&&!motion.matches&&backgroundLevel!=='off';
  function greet(){
   if(!editorAvailable()||!focused||document.hidden||!ready)return false;
   if(!greeted&&!engaged&&!busy&&responsive())companion.greet(elapsed);
   if(!greeted&&miniOn&&!busy)pet.greet();
   greeted=true;return true;
  }
- function activity(){if(responsive()){engaged=true;companion.wake(elapsed)}}
+ function activity(){if(responsive()){if(valid)engaged=true;companion.wake(elapsed)}}
  function point(e){
   // Text overlays the face. Only use the pointer position, never the message.
-  if(!responsive()||e.pointerType!=='mouse'||e.target.closest(protectedArea)||compose?.contains(e.target)){companion.leave();return}
+  const excluded=pageKind==='dot'?dotPointerBlocked:protectedArea;
+  if(!responsive()||e.pointerType!=='mouse'||e.target.closest(excluded)||compose?.contains(e.target)){companion.leave();return}
   const r=pic.getBoundingClientRect();
   if(!r.width||!r.height)return;
   companion.pointer(elapsed,((e.clientX-r.left)*1122/r.width-610)/405,((e.clientY-r.top)*1402/r.height-475)/370);
@@ -404,7 +408,7 @@
   contextLayout=canMeasure;
   if(contextChanged&&!contextLayout)meter.clear();
   selected=selection;compose=box;valid=unique;
-  shellPage=page;
+  pageKind=dot?'dot':page?'static':'work';
   useEditor(valid?activeEditor:null);
   watch(responsive()&&followPointer?host:null);
   // Share the backing with the titlebar and align its top with the navigation rail.
@@ -500,7 +504,7 @@
   if(changed||layoutChanged||contextChanged)refreshChatView();
   if(contextLayout)meter.queue();
   // Stop disappearing is not proof of success. Never infer a celebration.
-  if(!valid||!focused||motion.matches||document.hidden||!interaction||stale||(stops.length&&!active))companion.reset(elapsed);
+  if(!interactiveScene()||!focused||motion.matches||document.hidden||!interaction||stale||(stops.length&&!active))companion.reset(elapsed);
   companion.signal(elapsed,busy);
   whispers.refresh();
   if(options.sample&&!greeted)greet();
@@ -515,14 +519,15 @@
  function draw(t){
   frame=0;
   if(!main||document.hidden||!stage.isConnected){previous=null;return}
-  const still=motion.matches,visible=!shellPage&&!still&&backgroundLevel!=='off';
+  const still=motion.matches,visible=pageKind!=='static'&&!still&&backgroundLevel!=='off';
   const animate=visible&&characterMotion&&!!actor;
   const breeze=visible&&environmentMotion&&windStrength>0&&!!wind;
   const signalMoves=anchoredArt&&!still&&interaction&&characterMotion;
   if(animate||breeze||signalMoves&&(busy||wasSignal))wakeDraw();
   if(previous!==null&&!still)elapsed+=Math.max(0,Math.min(100,t-previous));
   previous=t;
-  view=companion.sample(elapsed,{interactive:interaction&&valid&&ready,still:!animate,focused});
+  const interactive=interaction&&interactiveScene()&&ready;
+  view=companion.sample(elapsed,{interactive,still:!animate,focused});
   const quick=animate&&(view.quick||actor.active(elapsed)),force=dirty||moving&&!animate||wasStill!==still;
   wasStill=still;
   const hasSignal=anchoredArt&&(view.alpha>0||view.burst>=0&&view.burst<1);
@@ -542,7 +547,7 @@
     pose.hair=Math.max(-1.15,Math.min(1.15,pose.hair+.6*air.hair));
     pose.sleeve=Math.max(-1.15,Math.min(1.15,pose.sleeve+.48*air.bell));
    }
-   if(interaction&&valid&&ready)pose.gaze=view.gaze;
+   if(interactive)pose.gaze=view.gaze;
    // Eye tracking may run at display rate. Keep the larger patches at idle cadence.
    const fabric=force||elapsed-lastFabric>=40;
    actor.draw(elapsed,pose,fabric);moving=true;
