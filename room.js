@@ -35,7 +35,8 @@
  // Artwork coordinates. Keep the ring and its farewell sparkles beside the viewer-right horn.
  const ring={x:804,y:94};
  const editorSelector='[contenteditable="true"],[contenteditable="plaintext-only"],textarea';
- const protectedArea='[role=dialog],dialog,[role=alertdialog],[aria-modal=true],[role=menu],[role=alert],.monaco-editor,.cm-editor,.xterm,[data-terminal],[data-diff-view],[data-diff],[class*="diff-view" i],[class*="code-editor" i],[data-mcp-app-scroll-host]:not(.thread-scroll-container),[data-app-shell-trailing-sidebar]';
+ const protectedWidgets='[role=dialog],dialog,[role=alertdialog],[aria-modal=true],[role=menu],[role=alert],.monaco-editor,.cm-editor,.xterm,[data-terminal],[data-diff-view],[data-diff],[class*="diff-view" i],[class*="code-editor" i],[data-app-shell-trailing-sidebar]';
+ const protectedArea=protectedWidgets+',[data-mcp-app-scroll-host]:not(.thread-scroll-container)';
  let main,compose,editor,shellPage=false,busy=false,dark=false,moving=false;
  let actor=null,characterMotion=options.defaults.characterMotion;
  try{actor=createCharacter?.(ctx,art,original)}catch{/* Keep the original illustration and signals if local sampling is unavailable. */}
@@ -67,17 +68,43 @@
  function visibleSidebarNode(node){
   return !node.closest(layoutHidden+',main,[role=main],'+protectedArea)&&node.checkVisibility({visibilityProperty:true})&&inView(node);
  }
+ const hiddenRegions=layoutHidden+',.app-shell-left-panel,[data-app-shell-left-panel-appearance],[data-turn-key],[data-message-author-role],[data-final-response]';
+ const blocked=protectedArea+','+hiddenRegions;
  // The embedded Dot editor is a messenger, never a project chat composer.
- const messenger='.messaging-root.messaging-embedded:not([data-floating=true])';
+ const messenger='.messaging-root.messaging-embedded';
+ const dotPane=messenger+' .thread-pane';
+ const dotTranscript='.conversation-viewport,.messages-scroll,[data-role=messages-scroll],.message-list';
+ const dotLayout=[messenger,'.thread-pane',dotTranscript,'.composer-disclaimer'].join(',');
+ const dotPanels='[data-floating]:not([data-floating=false]),[data-floating-chat-surface],.reply-chain-panel,.reply-chain-host,.reply-chain-focus-panel,.reply-chain-transcript';
+ const dotExcluded=dotPanels+',.message-row,.message-bubble,[data-message-id],[data-plugin-impression-id],article,button,[role=listitem]';
+ // Dot itself uses a scroll-host marker. Keep every other app scroll host opaque.
+ const dotWidgets=protectedWidgets+',[data-mcp-app-scroll-host]:not([data-role=messages-scroll])';
+ const dotBlocked=[dotWidgets,hiddenRegions,dotExcluded].join(',');
+ function embeddedDot(){
+  // A full chat can nest another messaging root and pane inside the main one.
+  const panes=[...document.querySelectorAll(dotPane)].filter(p=>p.clientHeight>=280&&
+   !p.parentElement.closest(dotPane)&&!p.closest(dotExcluded)&&p.closest('.messaging-root')?.matches(messenger)&&shown(p)&&inView(p));
+  return panes.length===1?panes[0]:null;
+ }
+ function revealDot(pane){
+  // Only clear wrappers on the way up from the transcript. The composer,
+  // message rows, attachments and dialogs keep their own native surfaces.
+  for(const node of pane.querySelectorAll(dotTranscript+',.composer-disclaimer')){
+   if(!visibleOutside(node,dotBlocked)||node.closest(surface+','+editorSelector))continue;
+   if(node.matches('.composer-disclaimer')){mark(node,'data-sun-clear');continue}
+   if(node.closest('.composer-wrap'))continue;
+   for(let p=node;p&&p!==pane;p=p.parentElement)mark(p,'data-sun-clear');
+  }
+ }
  const shellWorkspace='[data-app-shell-workspace]';
  const shellContent='[data-app-shell-main-surface],[data-settings-panel],[data-codex-history-swipe-page],main,[role=main]';
  const current='.app-shell-left-panel [aria-current=page],[data-app-shell-left-panel-appearance] [aria-current=page]';
- const blocked=protectedArea+','+layoutHidden+',.app-shell-left-panel,[data-app-shell-left-panel-appearance],[data-turn-key],[data-message-author-role],[data-final-response]';
  // Codex also marks its own transcript as an MCP scroll host.
  const threadScroll='.thread-scroll-container[data-mcp-app-scroll-host]';
- function shown(n){
-  return !!n?.getClientRects().length&&!n.closest(blocked)&&n.checkVisibility({visibilityProperty:true,opacityProperty:true});
+ function visibleOutside(n,excluded){
+  return !!n?.getClientRects().length&&!n.closest(excluded)&&n.checkVisibility({visibilityProperty:true,opacityProperty:true});
  }
+ function shown(n){return visibleOutside(n,blocked)}
  function inView(n){
   const r=n.getBoundingClientRect();
   return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight;
@@ -332,14 +359,13 @@
   }
   let workspace=host?.closest(shellWorkspace);
   const page=!host&&!contrast.matches;
-  if(page){
+  // Keep the one existing stage inside Dot's local stacking context.
+  // An opaque shell or workspace outside it cannot cover the artwork.
+  const dot=page&&embeddedDot();
+  if(dot){host=dot;box=null}
+  else if(page){
    workspace=[...document.querySelectorAll('[data-app-shell-frame] '+shellWorkspace)].find(el=>shown(el)&&inView(el));
-   if(workspace)host=[...workspace.querySelectorAll(shellContent)].find(el=>shown(el)&&inView(el))||workspace;
-   else{
-    const dots=[...document.querySelectorAll(messenger)].filter(el=>shown(el)&&inView(el)&&
-     el.clientHeight>=280&&el.querySelector('.thread-pane'));
-    if(dots.length===1)host=dots[0];
-   }
+   if(workspace)host=[...workspace.querySelectorAll(shellContent)].find(el=>!el.closest('.messaging-root')&&shown(el)&&inView(el))||workspace;
   }
   const editors=host&&box?[...box.querySelectorAll(editorSelector)].filter(shown):[];
   const activeEditor=editors.length===1?editors[0]:null;
@@ -413,11 +439,12 @@
   mark(host,'data-sun-room',scene);mark(root,'data-sun-scene',scene);
   if(linked)mark(host,'data-sun-palette');
   mark(host,'data-sun-background',backgroundLevel);
-  if(page){
+  if(dot)revealDot(dot);
+  else if(page){
    mark(stage,'data-sun-page-decor');
    // Plugin listings can occupy only part of a split workspace. Clear the
    // scrolling column and its ancestors, never the plugin cards or dialogs.
-   const excluded='[data-plugin-impression-id],article,button,[role=listitem],.reply-chain-panel,[data-floating=true]';
+   const excluded='[data-plugin-impression-id],article,button,[role=listitem],.reply-chain-panel,[data-floating=true],.messaging-root';
    const clearPath=node=>{
     for(let p=node;p&&p!==host&&host.contains(p);p=p.parentElement){
      if(p.closest(excluded)||!shown(p))continue;
@@ -428,13 +455,6 @@
     if(pane.closest(excluded)||!shown(pane))continue;
     if(pane.clientWidth>=host.clientWidth*.8&&pane.clientHeight>=host.clientHeight*.65)mark(pane,'data-sun-clear');
     else if(pane.matches('.overflow-y-auto,.overflow-auto')&&pane.querySelector('[data-plugin-impression-id]'))clearPath(pane);
-   }
-   const dot=host.matches(messenger)?host:[...host.querySelectorAll(messenger)].find(n=>shown(n)&&inView(n));
-   if(dot&&dot.clientHeight>=host.clientHeight*.5&&!dot.closest(excluded)){
-    clearPath(dot);
-    for(const pane of dot.querySelectorAll('.thread-pane,.composer-disclaimer')){
-     if(shown(pane)&&!pane.closest(excluded)&&pane.closest('.messaging-root')===dot)mark(pane,'data-sun-clear');
-    }
    }
   }
   if(shared){
@@ -544,16 +564,17 @@
  function navigate(){
   stale=stopControl||stale;clearState();sync();
  }
+ const layoutNodes=[surface,current,dotLayout].join(',');
  // React to control or pane replacement before paint. Never observe character data.
  const observer=new MutationObserver(records=>{
   for(const r of records){
    if(r.target.closest?.('[data-sun-context]'))continue;
    if(r.type==='attributes'){
-    if(r.attributeName==='aria-current'||r.target===main||r.target===compose||r.target===editor||
-       r.target.matches(surface+',main,[role=main],[data-app-shell-main-content-layout]')||r.target.contains(compose)||compose?.contains(r.target)&&!editor?.contains(r.target)){sync();return}
+    if(r.attributeName==='aria-current'||r.attributeName==='data-floating-chat-surface'||r.target===main||r.target===compose||r.target===editor||
+       r.target.matches(surface+','+dotLayout+',main,[role=main],[data-app-shell-main-content-layout]')||r.target.contains(compose)||compose?.contains(r.target)&&!editor?.contains(r.target)){sync();return}
    }else if((main&&!main.isConnected)||(compose&&!compose.isConnected)||(editor&&!editor.isConnected)||
       [...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&!n.matches('[data-sun-icon],[data-sun-input-glow]')&&
-       (n.matches(surface+','+current)||n.querySelector(surface+','+current)||compose?.contains(r.target)&&!editor?.contains(r.target)&&
+       (n.matches(layoutNodes)||n.querySelector(layoutNodes)||compose?.contains(r.target)&&!editor?.contains(r.target)&&
         (n.matches('button,'+editorSelector)||n.querySelector('button,'+editorSelector))))){sync();return}
   }
  });
@@ -582,7 +603,7 @@
  document.addEventListener('visibilitychange',resume);
  window.navigation?.addEventListener('currententrychange',navigate);
  observer.observe(document.body,{subtree:true,childList:true,attributes:true,
-  attributeFilter:['aria-current','data-app-shell-active-page','role','contenteditable','aria-labelledby','aria-label','aria-hidden','data-aria-hidden','data-inert-ed','aria-disabled','aria-busy','hidden','inert','disabled','title','data-tooltip','data-composer-trailing-controls']});
+  attributeFilter:['aria-current','data-app-shell-active-page','data-floating','data-floating-chat-surface','role','contenteditable','aria-labelledby','aria-label','aria-hidden','data-aria-hidden','data-inert-ed','aria-disabled','aria-busy','hidden','inert','disabled','title','data-tooltip','data-composer-trailing-controls']});
  let timer=setInterval(()=>{if(!document.hidden){fonts.sync();sync()}},650);sync();fonts.sync();wakeDraw();
  const reset=()=>{clearState();pet.motionChanged();fonts.previewMotionChanged();dirty=true;sync()};motion.addEventListener('change',reset);contrast.addEventListener('change',reset);
  let closePrivateOutput;
