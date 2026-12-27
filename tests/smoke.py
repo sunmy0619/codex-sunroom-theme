@@ -33,6 +33,11 @@ def rendering(root, edge):
     background = base64.b64encode((root / 'window.png').read_bytes()).decode('ascii')
     assert engine.art_payload() == (background, True)
     assert 'data:image/webp;base64,' in engine.payload(sample=True)
+    if edge:
+        # The main fixture below exercises the fallback with the artwork removed.
+        motion = root / 'dot_motion.html'
+        template = (SOURCE / 'tests/dot_motion.html').read_text('utf8')
+        motion.write_text(template.replace('PAYLOAD', engine.payload(private_output=True)), 'utf8')
     override = root / 'local-art.png'
     override.write_bytes(b'not an image')
     assert engine.art_payload() == (background, True)
@@ -526,14 +531,80 @@ window.cancelAnimationFrame=clearTimeout;
  const column=listing.firstChild;
  checkSharedBackground(column);
  if(getComputedStyle(column.firstChild).backgroundColor!=='rgb(255, 255, 255)')throw Error('plugin card erased');
- listing.innerHTML='<div class="messaging-root messaging-embedded" style="height:100%;background:white"><div class="thread-pane" style="height:100%;background:white"><div class="composer-disclaimer" style="background:white">Dot</div><div data-composer-surface-variant style="background:white"><textarea></textarea></div><div role="dialog"><div class="thread-pane" style="background:white"></div></div></div></div>';
- document.dispatchEvent(new Event('visibilitychange'));
- const dot=listing.firstChild,dotPane=dot.firstChild;
- for(const node of [dot,dotPane,dotPane.firstChild])checkSharedBackground(node);
+ result.textContent='testing embedded Dot';
+ // The full Dot page can keep a solid outer frame, scroll wrappers, and a hidden preview.
+ listing.innerHTML=`<div class="messaging-root messaging-embedded" aria-hidden="true" inert style="position:absolute;inset:0"><div class="thread-pane" style="height:100%"></div></div>
+ <div id="embedded-dot" class="messaging-root messaging-embedded" style="height:100%;background:white">
+  <div class="workspace" style="height:100%;background:#333;isolation:isolate">
+   <main class="thread-pane" style="position:relative;height:100%;background:white">
+    <div class="messaging-root messaging-embedded" style="height:76%;background:white">
+    <div class="thread-pane flex-1" style="height:100%;background:white">
+    <div class="conversation-viewport" style="height:100%;background:#222">
+     <div class="wrapper" style="height:100%;background:linear-gradient(white,white)">
+      <div class="messages-scroll" data-mcp-app-scroll-host="true" data-role="messages-scroll" role="group" style="height:100%;overflow:auto;background:white">
+       <div class="message-list" style="height:100%;background:#fff">
+        <div class="message-row"><div class="message-bubble" style="background:#123456">Dot</div></div>
+        <div data-mcp-app-scroll-host><div class="message-list" style="background:#123456">App</div></div>
+       </div>
+      </div>
+     </div>
+    </div>
+    </div></div>
+    <div class="conversation-footer"><div class="composer-wrap">
+     <div data-composer-surface-variant style="background:#123456"><textarea>draft</textarea></div>
+     <div class="composer-disclaimer" style="background:white">Dot</div>
+    </div></div>
+    <div role="dialog"><div class="thread-pane"><div class="messages-scroll" style="background:#123456">Dialog</div></div></div>
+    <div class="reply-chain-panel"><div class="message-list" style="background:#123456">Reply</div></div>
+    <div class="reply-chain-focus-panel"><div class="message-list" style="background:#123456">Focus</div></div>
+   </main>
+  </div>
+ </div>`;
+ await sleep(100);
+ const dot=listing.querySelector('#embedded-dot'),dotPane=dot.querySelector('.thread-pane');
+ const scroll=dot.querySelector('.messages-scroll');
+ const clearDot=node=>getComputedStyle(node).backgroundImage==='none'&&getComputedStyle(node).backgroundColor==='rgba(0, 0, 0, 0)';
+ for(const scheme of ['light','dark']){
+  document.documentElement.dataset.theme=scheme;
+  document.dispatchEvent(new Event('visibilitychange'));
+  for(const node of [scroll,scroll.parentElement,scroll.firstElementChild,dot.querySelector('.conversation-viewport'),dot.querySelector('.messaging-embedded'),dot.querySelector('.flex-1'),dot.querySelector('.composer-disclaimer')])
+   if(!clearDot(node))throw Error('Dot backdrop blocked by '+node.className);
+  if(stage.parentElement!==dotPane||!stage.clientHeight||!dotPane.hasAttribute('data-sun-room')||
+     getComputedStyle(dotPane).isolation!=='isolate'||getComputedStyle(dotPane).backgroundImage==='none')
+   throw Error('Dot wallpaper outside the thread pane');
+  for(const node of dot.querySelectorAll('.message-bubble,[data-composer-surface-variant],[role=dialog] .messages-scroll,.reply-chain-panel .message-list,.reply-chain-focus-panel .message-list,.message-list .message-list'))
+   if(getComputedStyle(node).backgroundColor!=='rgb(18, 52, 86)')throw Error('Dot control lost its background');
+ }
  if(sunroom.state().editorReady||port.view().chat||dot.querySelector('[data-sun-composer]')||
-    dot.querySelector('[role=dialog] [data-sun-clear]'))throw Error('Dot gained project controls or lost a dialog');
+    dot.querySelector('textarea').value!=='draft'||dot.querySelector('[role=dialog] [data-sun-clear]'))throw Error('Dot gained project controls or lost a dialog');
+ const newScroll=scroll.cloneNode(true);
+ for(const node of [newScroll,...newScroll.querySelectorAll('[data-sun-clear]')])node.removeAttribute('data-sun-clear');
+ scroll.replaceWith(newScroll);await sleep(100);
+ if(!clearDot(newScroll)||!clearDot(newScroll.firstElementChild))throw Error('Dot scroll replacement');
+ // Leave two visible chats alone until the active pane is unambiguous.
+ const dotPreview=listing.querySelector('[aria-hidden=true][inert]');
+ dotPreview.removeAttribute('aria-hidden');dotPreview.inert=false;await sleep(100);
+ if(dot.contains(stage)||clearDot(newScroll))throw Error('ambiguous Dot pane');
+ dotPreview.inert=true;await sleep(100);
+ if(!dot.contains(stage)||!clearDot(newScroll))throw Error('Dot did not resume after preview');
+ // Pending messages are inert. A simpler layout can also omit the nested pane.
+ newScroll.inert=true;await sleep(100);
+ if(clearDot(newScroll))throw Error('Dot inert transcript changed');
+ dotPane.querySelector('.messaging-embedded').replaceWith(dotPane.querySelector('.conversation-viewport'));
+ newScroll.inert=false;await sleep(100);
+ if(stage.parentElement!==dotPane||!clearDot(newScroll))throw Error('Dot single pane did not resume');
+ dot.setAttribute('data-floating-chat-surface','');
+ await sleep(100);
+ if(dot.contains(stage)||clearDot(newScroll))throw Error('Dot floating surface affected');
+ dot.removeAttribute('data-floating-chat-surface');
+ dot.dataset.floating='true';await sleep(100);
+ if(dot.querySelector('[data-sun-clear],[data-sun-decor],[data-sun-room]')||clearDot(newScroll))throw Error('Dot floating window affected');
+ delete dot.dataset.floating;await sleep(100);
+ if(stage.parentElement!==dotPane||!clearDot(newScroll))throw Error('Dot did not resume');
  listing.replaceWith(chat);
  document.dispatchEvent(new Event('visibilitychange'));
+ if(dot.querySelector('[data-sun-clear],[data-sun-room],[data-sun-decor]')||clearDot(newScroll)||stage.parentElement!==backing)
+  throw Error('Dot backdrop left behind');
  if(stage.hasAttribute('data-sun-page-decor')||!sunroom.state().editorReady)throw Error('chat theme did not resume');
  checkSharedBackground(chat);
  // The current shell paints its header fade in a sibling of the chat content.
@@ -600,17 +671,18 @@ window.cancelAnimationFrame=clearTimeout;
     if not edge:
         print('PASS source, artwork handling and payload. Renderer skipped without --edge.')
         return
-    for locale in ('en', 'zh', 'en-reduced'):
+    for locale in ('en', 'zh', 'en-reduced', 'dot', 'dot-reduced'):
+        fixture = motion if locale.startswith('dot') else page
         output = subprocess.run([str(edge), '--headless=new', '--disable-gpu', '--no-first-run',
                                  *(['--force-prefers-reduced-motion'] if locale.endswith('reduced') else []),
                                  '--disable-background-networking', '--proxy-server=http://127.0.0.1:1',
                                  '--user-data-dir='+str(root/'edge'), '--timeout=39000', '--virtual-time-budget=36000',
-                                 '--window-size=1270,820', '--dump-dom', page.as_uri()+'#'+locale], capture_output=True, timeout=44)
+                                 '--window-size=1270,820', '--dump-dom', fixture.as_uri()+'#'+locale], capture_output=True, timeout=44)
         if output.returncode != 0 or b'<output id="result">passed</output>' not in output.stdout:
             import re
             match = re.search(rb'<output id="result">([^<]{0,180})', output.stdout)
             raise RuntimeError(f'Isolated {locale} renderer failed: {output.returncode}, {match.group(1) if match else None}')
-    print('PASS isolated Edge: bilingual settings, context meter, Work whispers and vetoes, Dot, plugin cards, narrow home, resize gutters, Skydive footer clearance, five preview actions, reduced motion, menu and preview overlays, scoped native fallbacks and recovery.')
+    print('PASS isolated Edge: bilingual settings, context meter, Work whispers and vetoes, Dot layout and motion, plugin cards, narrow home, resize gutters, Skydive footer clearance, five preview actions, reduced motion, menu and preview overlays, scoped native fallbacks and recovery.')
 
 
 def main(edge):

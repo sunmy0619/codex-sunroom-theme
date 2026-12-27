@@ -1,0 +1,82 @@
+<!doctype html><meta charset="utf-8"><title>Dot motion</title>
+<style>body{margin:0}main{height:100vh}.messages-scroll{height:80vh}</style>
+<div class="messaging-root messaging-embedded">
+ <main class="thread-pane">
+  <div class="conversation-viewport">
+   <div class="messages-scroll" data-mcp-app-scroll-host data-role="messages-scroll">
+    <article class="message-row"><div class="message-bubble">Dot</div></article>
+    <div data-mcp-app-scroll-host id="app">App</div>
+   </div>
+  </div>
+  <div class="composer-wrap"><div data-composer-surface-variant><textarea>draft</textarea></div></div>
+ </main>
+</div>
+<output id="result">pending</output>
+<script>
+(async()=>{
+ // Drive only the synthetic renderer. Compare actual pixels from the bundled artwork.
+ let id=0,time=0;
+ const frames=new Map();
+ window.requestAnimationFrame=fn=>{frames.set(++id,fn);return id};
+ window.cancelAnimationFrame=key=>frames.delete(key);
+ function advance(count){
+  while(count--){
+   time+=50;
+   const batch=[...frames.values()];frames.clear();
+   for(const fn of batch)fn(time);
+  }
+ }
+ // Headless --dump-dom can run out of virtual time before createImageBitmap
+ // resolves. Decode the same PNG in a load-blocking image for this fixture.
+ window.createImageBitmap=blob=>new Promise((resolve,reject)=>{
+  const image=new Image(),url=URL.createObjectURL(blob);
+  image.close=()=>URL.revokeObjectURL(url);
+  image.onload=()=>resolve(image);
+  image.onerror=()=>{image.close();reject(Error('artwork decode'))};
+  image.src=url;
+ });
+ const port=await (PAYLOAD);
+ const options={scene:'day',followPointer:true,windStrength:75};
+ sunroom.fonts(options,false,1,null);
+ window.dispatchEvent(new Event('focus'));
+ advance(1);
+ const state=sunroom.state(false);
+ if(!document.querySelector('.thread-pane > [data-sun-decor]')||!state.characterReady||!state.environmentReady||state.editorReady||state.composerStyled||
+    port.view().chat||document.querySelector('[data-sun-mini-girl]'))throw Error('Dot surface or editor isolation');
+ const canvas=document.querySelector('[data-sun-scenery]'),ctx=canvas.getContext('2d');
+ const pixels=(...region)=>ctx.getImageData(...region).data;
+ const changed=(a,b)=>a.some((v,i)=>v!==b[i]);
+ const eyes=()=>pixels(476,410,276,152),curtain=()=>pixels(40,165,140,220),cloud=()=>pixels(528,133,154,111);
+ const move=selector=>{
+  const r=canvas.getBoundingClientRect();
+  document.querySelector(selector).dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',
+   clientX:r.left+r.width*839/1122,clientY:r.top+r.height*450/1402}));
+ };
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(location.hash.endsWith('-reduced')&&!still)throw Error('unexpected motion preference');
+ const air=curtain(),puff=cloud();
+ advance(12);
+ const ahead=eyes();
+ move('.message-bubble');advance(5);
+ if(changed(ahead,eyes())===still)throw Error('Dot pointer following');
+ move('#app');advance(10);
+ if(changed(ahead,eyes()))throw Error('Dot embedded app captured pointer');
+ advance(18); // 2250 ms into the scene, during a blink and the first gust.
+ if(changed(ahead,eyes())===still)throw Error('Dot blink');
+ if(changed(puff,cloud())===still)throw Error('Dot character');
+ if(changed(air,curtain())===still)throw Error('Dot curtain');
+ sunroom.fonts({...options,characterMotion:false,environmentMotion:false},false,2,null);
+ advance(2);
+ const paused=cloud(),resting=eyes();
+ move('.messages-scroll');advance(12);
+ if(changed(resting,eyes())||changed(paused,cloud())||changed(air,curtain()))throw Error('Dot motion disabled');
+ sunroom.fonts({...options,backgroundLevel:'off'},false,3,null);
+ advance(2);
+ const off=cloud();
+ move('.messages-scroll');advance(12);
+ if(changed(off,cloud())||changed(air,curtain()))throw Error('Dot background off');
+ if(port.view().chat||document.querySelector('textarea').value!=='draft')throw Error('Dot input changed');
+ sunroom.stop();
+ document.querySelector('#result').textContent='passed';
+})().catch(e=>{document.querySelector('#result').textContent=e.message});
+</script>
