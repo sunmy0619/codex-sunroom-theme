@@ -20,9 +20,9 @@
 :is([data-sun-composer],[data-sun-composer-footer]) [aria-hidden=true].absolute.pointer-events-none:is([class^="background-"],[class*=" background-"]):is(.bg-surface,.from-surface){
  background:transparent!important
 }
-/* In the anchored layout Codex paints the footer on the outer wrapper's pseudo-elements. */
-[data-sun-room] .absolute.pointer-events-none:has(> [data-sun-composer-footer] [data-sun-composer])::before,
-[data-sun-room] .absolute.pointer-events-none:has(> [data-sun-composer-footer] [data-sun-composer])::after{
+/* Positioning can come from a CSS module. Only clear the selected composer's footer decoration. */
+[data-sun-room] .pointer-events-none:has(> [data-sun-composer-footer] [data-sun-composer])::before,
+[data-sun-room] .pointer-events-none:has(> [data-sun-composer-footer] [data-sun-composer])::after{
  background:none!important
 }
 [data-sun-decor]{

@@ -53,6 +53,7 @@ def rendering(root, edge):
     page.write_text('''<!doctype html><meta charset="utf-8"><title>合成聊天</title>
 <style>body{display:flex;height:100vh}aside{width:210px}main{width:72%;height:92vh}
 article{padding:32px}footer{height:100px;width:82%;margin:90px auto}button{min-width:30px}
+.footer-A8ZvKV:not(.absolute){position:absolute;inset-inline:0}
 .footer-A8ZvKV:has([data-thread-composer-backdrop] [data-composer-body])::before{content:"";background:linear-gradient(to bottom,transparent,white)}
 .footer-A8ZvKV:has([data-thread-composer-backdrop] [data-composer-body])::after{content:"";background-color:white}
 [data-app-shell-surface-backing]::after{content:"";box-shadow:inset 0 0 0 1px gray}
@@ -440,6 +441,12 @@ window.cancelAnimationFrame=clearTimeout;
   throw Error('native footer covers the theme');
  if(getComputedStyle(footer,'::before').backgroundImage!=='none'||getComputedStyle(footer,'::after').backgroundColor!=='rgba(0, 0, 0, 0)')
   throw Error('anchored composer footer covers the theme');
+ // In the module-positioned layout the outer footer has no absolute utility.
+ footer.classList.remove('absolute');
+ if(getComputedStyle(footer).position!=='absolute'||getComputedStyle(footer,'::before').backgroundImage!=='none'||
+    getComputedStyle(footer,'::after').backgroundColor!=='rgba(0, 0, 0, 0)')
+  throw Error('module-positioned footer obscures the wallpaper');
+ footer.classList.add('absolute');
  if(getComputedStyle(document.querySelector('.thread-scroll-container')).maskImage==='none')throw Error('transcript top fade missing');
  if(getComputedStyle(footerFill.parentElement).backgroundImage==='none')throw Error('composer lost its own surface');
  // Replace one region at a time, as a new Codex build or page transition could.
@@ -455,6 +462,8 @@ window.cancelAnimationFrame=clearTimeout;
  };
  composerBox.removeAttribute('data-composer-surface-variant');
  await confirmRegion('composer');
+ if(getComputedStyle(footer,'::before').backgroundImage==='none'||getComputedStyle(footer,'::after').backgroundColor!=='rgb(255, 255, 255)')
+  throw Error('native footer missing during composer fallback');
  if(sunroom.state().composerStyled||sunroom.state().editorReady||document.querySelector('[data-sun-mini-girl]')||meter()||
     getComputedStyle(footerFill).backgroundColor!=='rgb(255, 255, 255)'||getComputedStyle(sidebar).backgroundImage==='none')
   throw Error('composer fallback crossed region boundary');
@@ -731,7 +740,7 @@ window.cancelAnimationFrame=clearTimeout;
             import re
             match = re.search(rb'<output id="result">([^<]{0,180})', output.stdout)
             raise RuntimeError(f'Isolated {locale} renderer failed: {output.returncode}, {match.group(1) if match else None}')
-    print('PASS isolated Edge: bilingual settings, context meter, Work whispers and vetoes, Dot layout and motion, plugin cards, narrow home, resize gutters, Skydive footer clearance, five preview actions, reduced motion, menu and preview overlays, scoped native fallbacks and recovery.')
+    print('PASS isolated Edge: anchored footer variants and fallback, bilingual settings, context meter, Work whispers and vetoes, Dot layout and motion, plugin cards, narrow home, resize gutters, Skydive footer clearance, five preview actions, reduced motion, menu and preview overlays, scoped native fallbacks and recovery.')
 
 
 def main(edge):
