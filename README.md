@@ -63,7 +63,7 @@ python -B manage.py install
 python -B manage.py uninstall
 ```
 
-本次在 Windows 11、微软商店版 26.1209.2770.0 上验证了空白窗口启动。Work、Dot 等页面采用离线模拟聊天测试。晴空之室是独立第三方项目。
+v0.2.6 在 Windows 11、微软商店版 26.1218.6710.0 上通过空白窗口启动检查。Work、Codex 和 Dot 的聊天界面使用离线模拟页面验证，登录后的悄悄话仍需在实际项目中复测。晴空之室是独立第三方项目。
 
 ## English
 
