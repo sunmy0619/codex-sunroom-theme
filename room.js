@@ -102,6 +102,9 @@
  const current='.app-shell-left-panel [aria-current=page],[data-app-shell-left-panel-appearance] [aria-current=page]';
  // Codex also marks its own transcript as an MCP scroll host.
  const threadScroll='.thread-scroll-container[data-mcp-app-scroll-host]';
+ function mainSurface(node){
+  return node?.closest('main,[role=main]')||node?.closest('[data-app-shell-main-content-layout]');
+ }
  function visibleOutside(n,excluded){
   return !!n?.getClientRects().length&&!n.closest(excluded)&&n.checkVisibility({visibilityProperty:true,opacityProperty:true});
  }
@@ -353,12 +356,12 @@
    el.clientWidth>100&&shown(el)&&inView(el)&&!el.closest('.messaging-root')&&el.querySelector(editorSelector)&&el.closest('main,[role=main],[data-app-shell-main-content-layout]'));
   const candidates=boxes.filter(el=>!boxes.some(inner=>inner!==el&&el.contains(inner)));
   let box=candidates.length===1?candidates[0]:null;
-  let host=box?.closest('main,[role=main]')||box?.closest('[data-app-shell-main-content-layout]');
+  let host=mainSurface(box);
   if(host&&(!shown(host)||host.clientHeight<280))host=null;
   // Keep the artwork mounted while the native composer is being replaced.
   const thread=contrast.matches?null:[...document.querySelectorAll(threadScroll)].find(n=>shown(n)&&inView(n)&&!n.closest('.messaging-root'));
   if(!box&&thread){
-   const pane=thread.closest('main,[role=main]')||thread.closest('[data-app-shell-main-content-layout]');
+   const pane=mainSurface(thread);
    if(pane&&shown(pane)&&pane.clientHeight>=280)host=pane;
   }
   let workspace=host?.closest(shellWorkspace);
@@ -630,7 +633,7 @@
   // Rendered chat attributes can veto delivery. They cannot authorize a sender.
   let binding=null,closed=false,epoch=0,viewKey='',lastPage=null;
   const activePage='[data-app-shell-active-page=true]',activeRow='[data-app-action-sidebar-thread-active=true]';
-  function visibleMark(node){return !node.closest(layoutHidden)&&node.getClientRects().length>0}
+  function visibleMark(node){return visibleOutside(node,layoutHidden)}
   function available(page,last){
    return !!page&&!document.hidden&&!page.closest(unavailable)&&
     !last?.closest(unavailable)&&!editor?.closest(unavailable);
@@ -642,7 +645,7 @@
   function allVisibleFrom(marks,thread){
    // Matching metadata needs no layout read. A conflicting visible turn
    // must still veto delivery, including while two chats overlap.
-   for(const node of marks)if((node.dataset.responseUpdateHost!=='local'||node.dataset.responseUpdateThread!==thread)&&visibleMark(node))return false;
+   for(const node of marks)if((node.dataset.responseUpdateHost!=='local'||responseId(node)!==thread)&&visibleMark(node))return false;
    return true;
   }
   function matches(b){
@@ -659,48 +662,48 @@
    if(!binding)return;
    clearTimeout(binding.timer);binding.guard.disconnect();binding.events.abort();binding=null;whispers.clear()
   }
-  // Only the meter can use this fallback. It never authorizes whispers or a
-  // test send. A virtualized conversation may have no mounted response turn.
   const localId=/^(?:local:)?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i;
   const ownerId=value=>value?.match(localId)?.[1]||'';
-  function contextThread(page,composerPage,rows,thread,turn,standalone){
-   if(!contextLayout||document.hidden||!compose?.isConnected||!editor?.isConnected)return '';
-   const pane=composerPage||page||(standalone&&main?.contains(compose)?main:null);
-   if(!pane||pane.closest(layoutHidden))return '';
-   const owner=ownerId(compose.closest('[data-map-composer-conversation]')?.dataset.mapComposerConversation);
-   if(pane===page&&turn)return !owner||owner===thread?thread:'';
-   // Prefer the composer's own page over unrelated tabs or split panes. Accept
-   // duplicate sidebar entries only when they identify the same local thread.
-   let selected='';
-   for(const el of rows){
-    if(rows.length>1&&el.closest(layoutHidden))continue;
-    const row=el.dataset,id=row.appActionSidebarThreadId;
-    if(row.appActionSidebarThreadHostId!=='local'||!id?.startsWith('local:')||!id.slice(6))return '';
-    if(selected&&selected!==id.slice(6))return '';
-    selected=id.slice(6);
+  function responseId(node){
+   const id=node?.dataset.responseUpdateThread||'';
+   return id.startsWith('local:')?ownerId(id):id;
+  }
+  function localRoute(){
+   if(location.protocol!=='app:')return '';
+   if(/^\/(?:cloud|remote|dot)(?:\/|$)/.test(location.pathname)||
+      new URLSearchParams(location.search).getAll('hostId').some(id=>id&&id!=='local'))return null;
+   const route=location.pathname.match(/^\/local\/([^/]+)\/?$/);
+   return route?ownerId(route[1])||null:'';
+  }
+  // Empty portals can be aria-hidden. Only use the native mounting point
+  // outside messages and background pages, never an ID from reply content.
+  const outsideComposer='.messaging-root,[data-message-author-role],[data-turn-key],[data-response-update-turn],[data-final-response],'+editorSelector+','+protectedArea;
+  function portalOwner(pane){
+   let owner='';
+   for(const portal of pane.querySelectorAll('[data-above-composer-portal][data-above-composer-conversation-id]')){
+    if(portal.parentElement.closest(layoutHidden)||portal.closest('[hidden],[inert]:not([data-inert-ed=true]),'+outsideComposer))continue;
+    const footer=portal.closest('[data-thread-scroll-footer]'),wrapper=portal.closest(activePage);
+    if(footer&&!footer.contains(compose)||wrapper&&!wrapper.contains(compose)||mainSurface(portal)!==main)continue;
+    const id=ownerId(portal.dataset.aboveComposerConversationId);
+    if(!id||owner&&owner!==id)return null;
+    owner=id;
    }
+   return owner;
+  }
+  // Only the meter can use this fallback without a mounted response turn.
+  function contextThread(pane,thread,{selected,routeId,owner,portal}){
+   if(!contextLayout||document.hidden||!compose?.isConnected||!editor?.isConnected)return '';
+   if(thread)return thread;
+   if(selected===null||routeId===null||portal===null)return '';
    let body='';
    for(const mark of pane.querySelectorAll('[data-response-update-thread],[data-response-update-turn]')){
     if(!visibleMark(mark))continue;
-    const id=mark.dataset.responseUpdateThread;
+    const id=responseId(mark);
     if(!id||mark.dataset.responseUpdateHost!=='local'||body&&id!==body)return '';
     body=id;
    }
-   let attached=owner;
-   if(!body&&!attached){
-    for(const portal of pane.querySelectorAll('[data-above-composer-portal][data-above-composer-conversation-id]')){
-     if(portal.closest('[hidden],[inert]:not([data-inert-ed=true]),[data-app-shell-active-page=false],[data-message-author-role]'))continue;
-     const id=ownerId(portal.dataset.aboveComposerConversationId);
-     if(!id)continue;
-     if(attached&&attached!==id)return '';
-     attached=id;
-    }
-   }
-   const route=location.protocol==='app:'&&location.pathname.match(/^\/local\/([^/]+)\/?$/);
-   const routeId=route?ownerId(route[1]):'';
-   if(routeId&&(new URLSearchParams(location.search).get('hostId')||'local')!=='local')return '';
-   const id=body||attached||routeId;
-   if(!id||[selected,body,attached,routeId].some(other=>other&&other!==id))return '';
+   const id=body||owner||portal||routeId;
+   if(!id||[selected,body,owner,portal,routeId].some(other=>other&&other!==id))return '';
    // A row alone may still belong to the previous chat during navigation.
    return body||routeId||selected||pane.hasAttribute('data-app-shell-shared-local-frame')?id:'';
   }
@@ -723,41 +726,46 @@
    const composerPage=compose?.closest('[data-app-shell-active-page]');
    const attached=compose?.closest('[data-map-composer-conversation]');
    const owner=ownerId(attached?.dataset.mapComposerConversation);
-   const scoped=valid&&main?.contains(compose)&&compose.contains(editor)&&!compose.closest(layoutHidden);
-   const ordinary=pages.length===1&&composerPage===pages[0];
-   // A detached footer can be a sibling of the transcript inside main.
-   const pane=scoped&&(composerPage||main);
-   const sibling=scoped&&!composerPage&&pages.length===1&&main.contains(pages[0]);
-   const page=ordinary||sibling?pages[0]:pane&&(!pages.length||pages.includes(composerPage))?pane:null;
+   // Work and Codex can wrap the transcript and the footer in separate
+   // active pages. Stay inside the one main surface owning the live editor.
+   const scoped=valid&&main?.contains(compose)&&compose.contains(editor)&&
+    !compose.closest(layoutHidden+',.messaging-root,[data-dot-composer=true]');
+   const page=scoped?main:null;
    const marks=page?page.querySelectorAll('[data-response-update-turn]'):[];
    const last=lastVisibleMark(marks),mark=last?.dataset;
-   const selected=localRow(rows);
-   const body=mark?.responseUpdateThread||'';
-   const id=selected||body;
-   const consistent=selected!==null&&(!attached||owner&&owner===id)&&
-    (!last||mark.responseUpdateHost==='local'&&body===id&&allVisibleFrom(marks,id));
-   // In the absence of a unique active page require a confirmed local UUID
-   // shared by this pane's composer (or selected row) and its actual turn.
-   const corroborated=!!(last&&ownerId(body)===body&&body&&(owner===body||selected===body)&&
-    main.contains(last)&&last.closest('[data-app-shell-active-page]')===(sibling?page:composerPage));
-   const thread=page&&consistent&&(ordinary||corroborated)?id:'';
-   const matching=!!(thread&&last);
-   const turn=matching?mark.responseUpdateTurn:'';
-   const samePage=!!thread;
-   const contextChat=contextThread(page,composerPage,rows,thread,turn,!pages.length);
+   const selected=localRow(rows),routeId=localRoute(),body=responseId(last);
+   const portal=page?portalOwner(page):'';
+   const replyPage=last?.closest('[data-app-shell-active-page]');
+   const ordinary=pages.length===1&&composerPage===pages[0]&&replyPage===composerPage;
+   const sibling=!composerPage&&pages.length===1&&replyPage===pages[0];
+   const unsupported=pageKind==='dot'||routeId===null||!!compose?.closest('[data-dot-composer=true]')||
+    !!last&&(mark.responseUpdateHost!=='local'||!!last.closest('.messaging-root,[data-chatgpt-conversation-turn],'+protectedArea));
+   const uuid=!!body&&ownerId(body)===body;
+   const local=last&&body&&!unsupported&&mark.responseUpdateTurn&&mainSurface(last)===page&&(options.sample||uuid);
+   const consistent=local&&(!attached||owner===body)&&
+    [selected,portal,routeId].every(id=>id===''||id===body)&&allVisibleFrom(marks,body);
+   // With different active wrappers, require a matching composer ID. A
+   // sidebar row, route or empty portal can never replace the actual reply.
+   const sameWrapper=replyPage===composerPage;
+   const corroborated=uuid&&(owner===body||portal===body||
+    selected===body&&(sameWrapper||sibling)||routeId===body&&sameWrapper);
+   const thread=consistent&&(ordinary||corroborated)?body:'';
+   const issue=thread?'':unsupported?'unsupported':!page?'composer':!local?'reply':!consistent?'conflict':'owner';
+   const turn=thread?mark.responseUpdateTurn:'';
+   const contextChat=page&&!unsupported?contextThread(composerPage||page,thread,{selected,routeId,owner,portal}):'';
    const key=JSON.stringify([thread,turn,document.hidden,contextChat!==thread?contextChat:'']);
    if(key!==viewKey||lastPage!==page){viewKey=key;lastPage=page;epoch++;if(sharedLine){sharedLine=null;whispers.clear()}}
-   const final=!!(matching&&mark&&last.matches('[data-final-response]'));
+   const final=!!thread&&last.matches('[data-final-response]');
    if(!page||!valid){
     pet.update('',false,'',false);
    }else if(miniOn&&!document.hidden){
-    const status=matching?last.closest('[data-talvt-turn-state]')?.dataset.talvtTurnState:null;
+    const status=thread?last.closest('[data-talvt-turn-state]')?.dataset.talvtTurnState:null;
     if(status==='interrupted'||status==='failed'||status==='error')pet.stopTurn();
-    pet.update(samePage?thread:'',!!(samePage&&thread&&(status==='in_progress'||busy&&stopControl?.isConnected)),
+    pet.update(thread,!!(thread&&(status==='in_progress'||busy&&stopControl?.isConnected)),
                turn,final&&(!status||status==='complete'||status==='completed'));
    }
    const context=meter.track(contextChat?compose:null,editor,epoch);
-   return {chat:thread,turn,epoch,contextChat,context,contextPending:context&&meter.pending(),dismissed,hasRetained:!!sharedLine,visible:available(page,last),busy,final}
+   return {chat:thread,turn,epoch,issue,contextChat,context,contextPending:context&&meter.pending(),dismissed,hasRetained:!!sharedLine,visible:available(page,last),busy,final}
   }
   let sharedLine=null,dismissed=null,lastDrawn=null;
   refreshChatView=view;
@@ -781,8 +789,17 @@
       node.previousElementSibling?.matches(prediction)&&editor.contains(node))return false;
    return !hint||!editor.contains(hint);
   }
+  const chatHelp={
+   unsupported:['请在 Codex 或 ChatGPT Work 的本地项目里测试。云端聊天、远程主机和 Dot 暂不支持悄悄话。','Use a local project in Codex or ChatGPT Work. Cloud chats, remote hosts and Dot cannot connect.'],
+   composer:['没找到唯一可用的聊天输入框。请收起分屏或弹窗，点一下输入框，再打开晴空之室设置。','Sunroom needs one available chat composer. Close split views or popups, click the composer and reopen Sunroom settings.'],
+   reply:['还没识别到本地回复。请滚到聊天底部，等回复加载完再试。新聊天请先完成一次对话。','No local reply was detected. Scroll to the bottom and wait for replies to load. In a new chat, get a reply first.'],
+   conflict:['聊天信息不一致，已暂停连接。请收起分屏，从侧栏重新选中这条聊天再试。','Chat details disagree. Close split views and select the chat again in the sidebar.'],
+   owner:['还无法确认输入框和回复属于同一条聊天。请展开侧栏，重新选中这条聊天再试。','Sunroom could not match the reply to the composer. Expand the sidebar and select the chat again.']
+  };
   function canTest(chat,expected=''){
    const v=view();
+   if(v.issue)return chatHelp[v.issue];
+   if(!chat)return ['正在同步当前聊天，请稍后重试。','Waiting for this chat to sync. Try again in a moment.'];
    if(closed||!editorAvailable()||!v.visible||!v.turn||v.chat!==chat||!document.hasFocus())return ['请回到有消息的本地聊天再测试。','Return to a local chat that already has a message, then test again.'];
    if(v.busy||compose.querySelector('[data-sun-stop]'))return ['当前任务还在进行，等它结束后再测试。','Wait for the current task to finish, then test again.'];
    if(compose.closest(attachments)||[...compose.querySelectorAll(attachments)].some(outsidePrediction)||
@@ -817,7 +834,7 @@
   guard.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:[
    'data-app-shell-active-page','data-app-action-sidebar-thread-active','data-app-action-sidebar-thread-id',
    'data-app-action-sidebar-thread-host-id','data-response-update-thread','data-response-update-turn','data-response-update-host','data-final-response','data-talvt-turn-state',
-   'data-map-composer-conversation','data-above-composer-conversation-id','hidden','inert','aria-hidden']});
+   'data-map-composer-conversation','data-above-composer-portal','data-above-composer-conversation-id','data-dot-composer','hidden','inert','aria-hidden']});
   function moved(){epoch++;meter.clear();sharedLine=null;whispers.clear()}
   window.navigation?.addEventListener('currententrychange',moved);
   document.addEventListener('visibilitychange',moved);
@@ -829,7 +846,7 @@
   },finalSeen(chat,turn){
    const v=view();if(!chat||v.chat!==chat||v.turn===turn&&v.busy)return false;
    return !!lastPage&&[...lastPage.querySelectorAll('[data-final-response][data-response-update-turn]')].some(n=>
-    visibleMark(n)&&n.dataset.responseUpdateThread===chat&&n.dataset.responseUpdateTurn===turn&&n.dataset.responseUpdateHost==='local')
+    visibleMark(n)&&responseId(n)===chat&&n.dataset.responseUpdateTurn===turn&&n.dataset.responseUpdateHost==='local')
   },retain(chat,expected,id,line){
    const v=view();if(closed||v.chat!==chat||v.epoch!==expected||!v.visible||id&&!v.turn)return false;
    if(!id){if(sharedLine){sharedLine=null;whispers.dissolve()}return true}
