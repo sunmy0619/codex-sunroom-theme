@@ -316,7 +316,56 @@ window.cancelAnimationFrame=clearTimeout;
  const workBody=reply.parentElement;
  workBody.dataset.appShellActivePage='true';
  if(port.view().chat!==owner||!port.finalSeen(owner,workTurn))throw Error('Work sibling footer');
+ // A shared local frame can contain a second active wrapper around the
+ // transcript, or give the transcript and footer their own active wrappers.
+ const confirmed=where=>{
+  const v=port.view();
+  if(v.chat!==owner||v.turn!==workTurn||!v.visible||!v.final||!port.finalSeen(owner,workTurn))
+   throw Error('unrecognized local reply: '+where);
+  return v;
+ };
+ const blocked=(where,issue='conflict')=>{
+  const v=port.view();
+  if(v.chat||v.issue!==issue||port.finalSeen(owner,workTurn)||port.policy(owner,false,0))
+   throw Error('wrong whisper target: '+where);
+ };
+ pane.dataset.appShellActivePage='true';
+ pane.dataset.appShellSharedLocalFrame='true';
+ confirmed('nested transcript');
+ delete pane.dataset.appShellActivePage;
+ delete pane.dataset.appShellSharedLocalFrame;
+ frameOwner.dataset.appShellActivePage='true';
+ confirmed('separate active footer');
+ const other=workBody.cloneNode(true);
+ other.querySelector('article').dataset.responseUpdateThread=workTurn;
+ pane.append(other);blocked('two visible chats');
+ other.hidden=true;confirmed('hidden old page');other.remove();
+ delete frameOwner.dataset.appShellActivePage;
  delete workBody.dataset.appShellActivePage;
+ delete frameOwner.dataset.mapComposerConversation;
+ const hint=document.createElement('div');
+ hint.dataset.aboveComposerPortal='';
+ hint.dataset.aboveComposerConversationId='local:'+owner;
+ frameOwner.append(hint);
+ reply.dataset.responseUpdateThread='local:'+owner;
+ confirmed('local prefix on reply and portal');
+ reply.dataset.responseUpdateThread=owner;
+ const hinted=confirmed('only a composer portal and a local reply');
+ if(!port.policy(owner,false,1)||!port.retain(owner,hinted.epoch,'portal',line))throw Error('portal delivery failed');
+ hint.dataset.aboveComposerConversationId=workTurn;
+ blocked('switched composer portal');
+ if(port.view().hasRetained||port.retain(owner,hinted.epoch,'portal',line))throw Error('stale portal delivery');
+ hint.dataset.aboveComposerConversationId=owner;
+ const conflict=hint.cloneNode();conflict.dataset.aboveComposerConversationId=workTurn;
+ frameOwner.append(conflict);blocked('conflicting composer portals');conflict.remove();
+ reply.dataset.responseUpdateHost='remote';blocked('remote host and local portal','unsupported');
+ reply.dataset.responseUpdateHost='local';
+ reply.hidden=true;blocked('portal without a visible reply','reply');reply.hidden=false;
+ reply.style.visibility='hidden';blocked('CSS-hidden reply','reply');reply.style.visibility='';
+ hint.remove();blocked('uncorroborated standalone reply','owner');
+ reply.append(hint);blocked('portal inside a message','owner');hint.remove();
+ inputBox.append(hint);blocked('portal inside a draft','owner');hint.remove();
+ frameOwner.dataset.mapComposerConversation=owner;
  const oldPage=document.createElement('section');
  oldPage.dataset.appShellActivePage='true';document.body.append(oldPage);
  pane.dataset.appShellActivePage='true';currentRow.dataset.appActionSidebarThreadActive='true';

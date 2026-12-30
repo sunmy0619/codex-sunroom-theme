@@ -268,7 +268,10 @@
  connectButton.onclick=e=>{
   if(!e.isTrusted||!dlg.open||test||!privateOutput||sample||study)return;
   let reason='';
-  if(!chatId||chatId!==editChat||!connected)reason=['请从 Codex 或 ChatGPT Work 中已有回复的本地项目聊天打开设置。云端聊天和 Dot 无法连接。','Open settings from a local Codex or ChatGPT Work project with a reply. Cloud chats and Dot cannot connect.'];
+  if(!connected)reason=['桌面传话尚未接通。请稍后重试。若一直未接通，请从托盘完全退出，再用晴空之室重开。','The desktop relay is not connected. Try again in a moment. If it stays offline, quit from the tray and reopen with Sunroom.'];
+  else if(host.dataset.place==='appearance')reason=['请回到本地项目聊天，从侧栏或输入框旁打开晴空之室设置。','Return to a local project chat and open Sunroom settings from the sidebar or the composer.'];
+  else if(!chatId)reason=testComposer('');
+  else if(chatId!==editChat)reason=['聊天已切换，请重新打开晴空之室设置再测试。','The chat changed. Reopen Sunroom settings before testing.'];
   else if(pending||muteDirty||Object.keys(baseline).some(k=>draft[k]!==baseline[k]))reason=['请先保存本页的更改，再连接并测试。','Save your changes before connecting and testing.'];
   else if(saved.whisperMode==='off'||!saved.whisperClosing||muted)reason=['请开启悄悄话和「回答后说一句」，关闭本次聊天静音后保存。','Turn on whispers and “Whisper after a reply”, unmute this chat, then save.'];
   else reason=testComposer(chatId);
@@ -279,6 +282,14 @@
   connectButton.disabled=true;setConnection(['正在检查当前项目的连接…','Checking the connection for this project…']);
   waitTest(12000,['主题暂未回应，请从晴空之室快捷方式打开后重试。','Sunroom did not respond. Reopen Codex using the Sunroom shortcut (晴空之室) and try again.']);
  };
+ function connectionRequest(){
+  if(test?.phase!=='connect'||!dlg.open)return null;
+  // Check again when the launcher polls. The chat or draft may have
+  // changed since the click, before any project configuration is written.
+  const reason=testComposer(test.chat);
+  if(reason){finishTest(reason);return null}
+  return {chat:test.chat,id:test.id};
+ }
  const connectionIssues={
   'special-file':['配置指向特殊文件，请在项目里手动核对。','The configuration points to a special file. Check the project configuration manually.'],
   'no-index':['找不到本地聊天索引，请从已有消息的本地项目聊天重试。','The local chat index is missing. Try again from a local project chat that already has a message.'],
@@ -339,7 +350,7 @@
     if(!connected)status=t('已保存开启偏好 · 桌面传话未接通','Whispers are enabled. The desktop relay is disconnected.');
     else if(!chatId)status=host.dataset.place==='appearance'
       ?t('这里可调整总开关。请从本地聊天内打开晴空之室设置来调整当前聊天。','You can turn whispers on or off here. To mute a single chat, open Sunroom settings from that chat.')
-      :t('此窗口尚未确认当前本地聊天。可打开一条已有消息的本地聊天后重试。','Sunroom could not identify the current local chat. Open a local chat that already has a message and try again.');
+      :t('尚未识别当前聊天。点「连接并测试」查看原因。','Chat not identified. Select “Connect and test” for details.');
     else if(dlg.open&&editChat!==chatId)status=t('聊天已切换 · 重新打开设置可调整静音','You switched chats. Reopen settings to mute this chat.');
     else status=muted?t('当前聊天已静音','This chat is muted.'):t('当前聊天已开启悄悄话','Whispers are on for this chat.');
    }
@@ -572,7 +583,7 @@
  $('#language').onchange=e=>{draft.language=e.target.value;applyLanguage(draft.language)};
  function close(){
   mountPreview(false);
-  if(test?.phase==='connect')finishTest(t('已取消本次测试。','Test canceled.'));
+  if(test?.phase==='connect')finishTest(['已取消本次测试。','Test canceled.']);
   expandPreview(false);
   $('#scene-preview').width=$('#scene-preview').height=0;
   if(frame){dlg.append(panel);frame.remove();frame=null}
@@ -760,7 +771,7 @@
  }
  function placeHidden(){return dlg.open||host.dataset.place==='appearance'}
  return {compatibility,previewMotionChanged(){previewPet?.motionChanged()},translate:t,isEditing:()=>dlg.open,anchor:whisperAnchor,whisperEntry,chatPolicy,connectionReply,displayed,
-  connectionRequest:()=>test?.phase==='connect'&&dlg.open?{chat:test.chat,id:test.id}:null,
+  connectionRequest,
   lily:()=>{ensure(document,'SunroomLilyNote');ensure(document,'SunroomCloudRound')},sync,receive,state:()=>({revision,editing:dlg.open,saveFonts:pending,whisperBaseRevision,muteRequest,
   settingsSlot:host.isConnected&&entry.getClientRects().length?host.dataset.place:'none'}),
   stop(){stopped=true;clearTimeout(reportTimer);clearTimeout(toastTimer);toast.remove();finishTest('');for(const face of loaded.get(document)?.values()||[])if(face)document.fonts.delete(face);clearTimeout(timeout);panel.removeEventListener('keydown',shortcut,true);close();host.remove();sheet.remove()}};
